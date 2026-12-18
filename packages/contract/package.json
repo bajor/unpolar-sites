@@ -1,0 +1,27 @@
+{
+  "name": "@unpolar/sites-contract",
+  "version": "1.0.0",
+  "description": "Versioned SitePlugin DOM extraction and anchor contract",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema/plugin.schema.json": "./schema/plugin.schema.json",
+    "./VERSION": "./VERSION"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "VERSION",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

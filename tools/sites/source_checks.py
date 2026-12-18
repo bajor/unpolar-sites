@@ -1,0 +1,206 @@
+"""Source quality gates: LINT-01 suppression bans, SIZE-01 line cap, PURE-01/DEP-01 purity, R1 scope."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from .git_utils import list_target_files
+
+MAX_SOURCE_LINES = 1000
+SOURCE_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".sh"})
+SKIP_DIRS = frozenset({"node_modules", "dist", "build", "coverage", ".git", ".agents", "LICENSES"})
+SKIP_FILES = frozenset({"pnpm-lock.yaml", "skills.lock.json", "LICENSE", "NOTICE"})
+
+TS_SUPPRESSION_RE = re.compile(
+    r"(?://[^\n]*|/\*[\s\S]*?\*/)"
+)
+TS_FORBIDDEN_DIRECTIVE_RE = re.compile(
+    r"\b(?:eslint-disable(?:-next-line|-line)?|@ts-ignore|@ts-expect-error|@ts-nocheck)\b"
+)
+PY_SUPPRESSION_RE = re.compile(
+    r"#[^\n]*(?:\bnoqa\b|type:\s*ignore\b|pylint:\s*disable\b)"
+)
+
+IMPORT_SPECIFIER_RE = re.compile(
+    r"""(?:import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?|export\s+(?:type\s+)?[\s\S]*?\s+from\s+|require\s*\()\s*["']([^"']+)["']"""
+)
+DYNAMIC_IMPORT_RE = re.compile(r"\bimport\s*\(")
+
+FORBIDDEN_RUNTIME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("browser.*", re.compile(r"\bbrowser\.[A-Za-z_]\w*")),
+    ("chrome.*", re.compile(r"\bchrome\.[A-Za-z_]\w*")),
+    ("localStorage", re.compile(r"\blocalStorage\b")),
+    ("sessionStorage", re.compile(r"\bsessionStorage\b")),
+    ("indexedDB", re.compile(r"\bindexedDB\b")),
+    ("document.cookie", re.compile(r"\bdocument\.cookie\b")),
+    ("fetch", re.compile(r"\bfetch\s*\(")),
+    ("XMLHttpRequest", re.compile(r"\bXMLHttpRequest\b")),
+    ("WebSocket", re.compile(r"\bWebSocket\b")),
+    ("EventSource", re.compile(r"\bEventSource\b")),
+    ("navigator.sendBeacon", re.compile(r"\bnavigator\.sendBeacon\b")),
+    ("eval", re.compile(r"\beval\s*\(")),
+    ("new Function", re.compile(r"\bnew\s+Function\b")),
+    ("data: script URL", re.compile(r"""["'`]data:(?:text|application)/javascript""", re.IGNORECASE)),
+    ("Blob script URL", re.compile(r"\bURL\.createObjectURL\s*\(")),
+)
+
+FORBIDDEN_IMPORT_MODULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("webextension messaging/storage API", re.compile(r"^(?:browser|chrome)(?:/|\.)|^webextension-polyfill$")),
+    ("Node.js built-in module", re.compile(r"^node:|^(?:fs|path|http|https|net|tls|dgram|child_process|os|worker_threads)$")),
+    ("UI presentation framework", re.compile(r"^(?:react|react-dom|vue|svelte|preact|solid-js)(?:/|$)")),
+)
+
+FORBIDDEN_R2_PATHS = ("documents", "plugins/youtube")
+
+
+def _strip_ts_comments(text: str) -> str:
+    return TS_SUPPRESSION_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+
+
+def _should_skip(rel_parts: tuple[str, ...], name: str) -> bool:
+    if name in SKIP_FILES:
+        return True
+    return any(part in SKIP_DIRS for part in rel_parts)
+
+
+def check_r1_scope(root: Path) -> list[str]:
+    """Reject deferred R2+ surfaces inside unpolar-sites during R1 (ADR-0055, ADR-0068)."""
+    errors: list[str] = []
+    for forbidden_rel in FORBIDDEN_R2_PATHS:
+        target = root / forbidden_rel
+        if target.exists():
+            errors.append(
+                f"R1-SCOPE: '{forbidden_rel}' is deferred to R2+ and forbidden in R1 (ADR-0055, ADR-0068)"
+            )
+    return errors
+
+
+def check_lint_and_size(
+    root: Path,
+    *,
+    staged: bool = False,
+    base: str | None = None,
+    files: list[Path] | None = None,
+) -> list[str]:
+    """Enforce LINT-01 suppression bans and SIZE-01 <= 1000-line source limit."""
+    candidates = files if files is not None else list_target_files(root, staged=staged, base=base)
+    errors: list[str] = []
+
+    for path in candidates:
+        if not path.is_file() or path.is_symlink():
+            continue
+        rel = path.relative_to(root) if path.is_relative_to(root) else path
+        if files is None and _should_skip(rel.parts, path.name):
+            continue
+        if path.suffix not in SOURCE_EXTENSIONS:
+            continue
+
+        label = rel.as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        line_count = len(text.splitlines())
+        if line_count > MAX_SOURCE_LINES:
+            errors.append(
+                f"SIZE-01: {label}: {line_count} lines exceeds the {MAX_SOURCE_LINES}-line limit"
+            )
+
+        if path.suffix in {".ts", ".tsx", ".js", ".mjs", ".cjs"}:
+            for match in TS_SUPPRESSION_RE.finditer(text):
+                comment = match.group(0)
+                directive = TS_FORBIDDEN_DIRECTIVE_RE.search(comment)
+                if directive is not None:
+                    line_no = text.count("\n", 0, match.start()) + 1
+                    errors.append(
+                        f"LINT-01: {label}:{line_no}: inline suppression '{directive.group(0)}' is forbidden"
+                    )
+        elif path.suffix == ".py":
+            for line_no, line in enumerate(text.splitlines(), start=1):
+                if PY_SUPPRESSION_RE.search(line):
+                    errors.append(
+                        f"LINT-01: {label}:{line_no}: inline Python lint/type suppression is forbidden"
+                    )
+
+    if files is None:
+        errors.extend(check_r1_scope(root))
+    return errors
+
+
+def _is_purity_target(rel: Path) -> bool:
+    parts = rel.parts
+    if len(parts) >= 3 and parts[0] == "packages" and parts[1] == "contract" and parts[2] == "src":
+        return True
+    return len(parts) >= 3 and parts[0] == "plugins" and parts[2] == "src"
+
+
+def check_file_purity(path: Path, *, label: str, is_contract: bool = False) -> list[str]:
+    """Inspect a single TypeScript/JavaScript source file for PURE-01 and DEP-01 violations."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    code_only = _strip_ts_comments(text)
+    errors: list[str] = []
+
+    if DYNAMIC_IMPORT_RE.search(code_only):
+        errors.append(f"PURE-01: {label}: dynamic import() is forbidden")
+
+    for match in IMPORT_SPECIFIER_RE.finditer(code_only):
+        specifier = match.group(1)
+        if specifier.startswith("."):
+            if not is_contract and "/plugins/" in specifier:
+                errors.append(
+                    f"DEP-01: {label}: cross-plugin import '{specifier}' is forbidden"
+                )
+            continue
+        for reason, pattern in FORBIDDEN_IMPORT_MODULES:
+            if pattern.search(specifier):
+                errors.append(
+                    f"PURE-01/DEP-01: {label}: forbidden import '{specifier}' ({reason})"
+                )
+                break
+        else:
+            if is_contract:
+                errors.append(
+                    f"DEP-01: {label}: @unpolar/sites-contract must have zero external imports (found '{specifier}')"
+                )
+            elif specifier != "@unpolar/sites-contract":
+                errors.append(
+                    f"DEP-01: {label}: site plugin may import only '@unpolar/sites-contract' (found '{specifier}')"
+                )
+
+    for api_name, pattern in FORBIDDEN_RUNTIME_PATTERNS:
+        if pattern.search(code_only):
+            errors.append(
+                f"PURE-01: {label}: forbidden runtime capability '{api_name}' in site contract/plugin"
+            )
+
+    return errors
+
+
+def check_purity(
+    root: Path,
+    *,
+    staged: bool = False,
+    base: str | None = None,
+    files: list[Path] | None = None,
+) -> list[str]:
+    """Enforce PURE-01 and DEP-01 across packages/contract/src and plugins/*/src."""
+    if files is not None:
+        errors: list[str] = []
+        for path in files:
+            if not path.is_file():
+                errors.append(f"PURE-01: {path.as_posix()}: file does not exist")
+                continue
+            rel = path.relative_to(root) if path.is_relative_to(root) else path
+            is_contract = len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
+            errors.extend(check_file_purity(path, label=rel.as_posix(), is_contract=is_contract))
+        return errors
+
+    candidates = list_target_files(root, staged=staged, base=base)
+    errors: list[str] = []
+    for path in candidates:
+        if not path.is_file() or path.suffix not in {".ts", ".tsx", ".js", ".mjs", ".cjs"}:
+            continue
+        rel = path.relative_to(root)
+        if not _is_purity_target(rel):
+            continue
+        is_contract = rel.parts[0] == "packages" and rel.parts[1] == "contract"
+        errors.extend(check_file_purity(path, label=rel.as_posix(), is_contract=is_contract))
+    return errors

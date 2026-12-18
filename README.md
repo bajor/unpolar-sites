@@ -1,0 +1,36 @@
+# unpolar-sites
+
+Versioned `SitePlugin` contract (`@unpolar/sites-contract`) and bundled R1 site
+plugins (`plugins/x` and `plugins/instagram` added in later delivery cards) for
+DOM item discovery, bounded text extraction, identity/revision, virtualized
+snapshots, and presentation anchors.
+
+This repository is standalone, Apache-2.0 licensed, and depends on no consumer
+repository.
+
+## Layout
+
+- `packages/contract/` — `@unpolar/sites-contract` TypeScript contract package,
+  monotonic `packages/contract/VERSION`, and `plugin.schema.json`.
+- `plugins/` — bundled R1 site plugin packages (populated in card `045`).
+- `tools/sites/` — portable governance, policy, contract, purity, manifest
+  (`SITE-01`), skills-lock (`SKL-01`), license (`LIC-01`), open-source
+  (`OSS-01`), hygiene (`HYG-01`), and CI scope checks.
+- `.github/workflows/ci.yml` — fail-fast, diff-scoped GitHub Actions workflow on
+  `ubuntu-latest` with required `ci-gate` and maintainer-gated `protected-paths`.
+
+## Commands
+
+- `make bootstrap` — install pnpm workspace dependencies and untracked
+  `.git/hooks/*` wrappers (`core.hooksPath` remains unset).
+- `make check-fast` — format (`FMT-01`), strict lint (`LINT-01`), purity
+  (`PURE-01`), file size (`SIZE-01`), manifest schema (`SITE-01`), skills lock
+  (`SKL-01`), licenses (`LIC-01`), open-source isolation (`OSS-01`), and shared
+  repo hygiene (`HYG-01`).
+- `make check` — full workspace checks: `check-fast`, strict TypeScript build
+  (`TYPE-01`), Vitest behavioral & property suites (`TEST-01`, `BDD-01`,
+  `PROP-01`, `BUDGET-04`), and `pnpm pack` dry-run verification.
+- `make check-skills` — verify `skills.lock.json` integrity and upstream `main`
+  provenance.
+- `make skills-sync REF=<commit-sha>` — sync vendored generic skills from
+  `github.com/bajor/skills`.
