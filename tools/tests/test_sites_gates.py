@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools.sites.policy_and_ci import (
     check_contract_version,
@@ -138,7 +140,11 @@ class SitesToolingTests(unittest.TestCase):
             _git(root, "commit", "-q", "-m", "edit package.json")
 
             out_file = root / "gh_out.txt"
-            code, _ = run_policy_gate(root, base=base_sha, github_output=str(out_file))
+            with mock.patch.dict(
+                os.environ,
+                {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge"},
+            ):
+                code, _ = run_policy_gate(root, base=base_sha, github_output=str(out_file))
             self.assertEqual(code, 0)
             self.assertIn("needs_maintainer_approval=true", out_file.read_text(encoding="utf-8"))
 
