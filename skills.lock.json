@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "https://github.com/bajor/skills",
+    "commit": "5649496095ee393fa3290ceab3e774edd319df10"
+  },
+  "destination": ".agents/skills",
+  "harness_links": {
+    ".claude/skills": "../.agents/skills"
+  },
+  "skills": {
+    "blast-radius": {
+      "tree_sha256": "09d0c4a70841fa162390135f034bffda20f4cf43e0d1515777ced778dd32edc5",
+      "files": {
+        "SKILL.md": {
+          "sha256": "2e10745b97f5862323dcda3b29ca60d56b5c3c98e37020085d26b48efbe0a436",
+          "mode": "100644"
+        }
+      }
+    },
+    "correct": {
+      "tree_sha256": "b7e2049eab8e0fe583662c7960d16f8d8a47d64f2a18fb6d28c857ed80cddb29",
+      "files": {
+        "SKILL.md": {
+          "sha256": "e347045d00c967a0b831ef883cc6ac79d21329aa10b5968637df95de7febf0ba",
+          "mode": "100644"
+        }
+      }
+    },
+    "create-verification-skill": {
+      "tree_sha256": "132105af6c1d925f77ec8c73efdb15a3903d3b54aac9681bab692b21b3d92176",
+      "files": {
+        "SKILL.md": {
+          "sha256": "bba612e8b81a02df0f49e6f6911f3b543c8c7d9f1f3c13ae6c0e2d58cc8c3ad3",
+          "mode": "100644"
+        },
+        "references/feature-map-example/README.md": {
+          "sha256": "cb7bd782cf89968a4ba3d58a5151db837430db92d19a6f52a906973b77b516ba",
+          "mode": "100644"
+        },
+        "references/feature-map-example/create-note.md": {
+          "sha256": "644a44c74f35d38c2feb7cd05a0121fdebbb623e8dc376c185b565a581d1ccf7",
+          "mode": "100644"
+        },
+        "references/feature-map-example/search.md": {
+          "sha256": "6e87b9e7f2791a7776ba1bb83f371cd285c306c67f19d245cc4dd6ca3015c823",
+          "mode": "100644"
+        }
+      }
+    },
+    "maintain-verification-skill": {
+      "tree_sha256": "e018d00f83407c67b12644e77e1876227b6f420bdb1aec6a136fc319022d6641",
+      "files": {
+        "SKILL.md": {
+          "sha256": "5943f7747da6aafcf5c1063c988e725c97e415866f5c7746279012f35cb49815",
+          "mode": "100644"
+        }
+      }
+    },
+    "tdd": {
+      "tree_sha256": "789603258b4be4298522051ee950709e2aecb9a80e645d97eacf333a02e1ef5b",
+      "files": {
+        "SKILL.md": {
+          "sha256": "eeb868e2dfebee528d730a67d7b17498fac4bb85dec2e38bc5c5176aca4d5d2f",
+          "mode": "100644"
+        }
+      }
+    },
+    "test-unit-review": {
+      "tree_sha256": "e2b97df5c28bc8fdd6eccc9011ee45a4d67f45285881b532816d2a3d3b78064f",
+      "files": {
+        "SKILL.md": {
+          "sha256": "73b8e2f8ab081f9ec040f7c5704aa68c68f9ab8823708d04e520473db48f2b53",
+          "mode": "100644"
+        }
+      }
+    },
+    "typescript-best-practices": {
+      "tree_sha256": "1c3d0fea5aa4c8077e6af221f889fde8bff71957371367133c8028623e9fe980",
+      "files": {
+        "SKILL.md": {
+          "sha256": "ec1dac086d3708e5940d45d250c30a37dd953b4e3cb2ca0692f5851d7a039e27",
+          "mode": "100644"
+        },
+        "references/patterns.md": {
+          "sha256": "12e70c9419a8b3f5d6a1ab80e272c1f00a43ac0b3bbf72d68199033570e5de77",
+          "mode": "100644"
+        }
+      }
+    }
+  }
+}

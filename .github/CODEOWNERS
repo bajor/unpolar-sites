@@ -1,0 +1,21 @@
+# Mirrors tools/sites/protected-paths.yaml as defense in depth (POL-01, PKG-01, SKL-02).
+/packages/contract/ @bajor
+/plugins/**/plugin.json @bajor
+/package.json @bajor
+/pnpm-lock.yaml @bajor
+/pnpm-workspace.yaml @bajor
+/tsconfig*.json @bajor
+/eslint.config.* @bajor
+/Makefile @bajor
+/licenses.yaml @bajor
+/.github/workflows/ @bajor
+/.github/CODEOWNERS @bajor
+/.githooks/ @bajor
+/tools/ @bajor
+/skills.lock.json @bajor
+/.agents/skills/ @bajor
+/AGENTS.md @bajor
+/CLAUDE.md @bajor
+/.claude/settings.json @bajor
+/LICENSE @bajor
+/NOTICE @bajor

@@ -1,0 +1,69 @@
+# Commercial-use license register for github.com/bajor/unpolar-sites (LIC-01).
+# Only approved inputs may be referenced or built; excluded and conditional
+# entries are rejected by LIC-01 if referenced.
+inputs:
+  - id: typescript
+    kind: tool
+    scope: sites
+    source: https://github.com/microsoft/TypeScript
+    license: Apache-2.0
+    status: approved
+    uses: [strict TypeScript compilation and type checking (TYPE-01)]
+    notices: [Apache-2.0 LICENSE]
+  - id: eslint
+    kind: tool
+    scope: sites
+    source: https://github.com/eslint/eslint
+    license: MIT
+    status: approved
+    uses: [strict JavaScript/TypeScript linting with noInlineConfig (LINT-01)]
+    notices: [MIT LICENSE]
+  - id: typescript-eslint
+    kind: tool
+    scope: sites
+    source: https://github.com/typescript-eslint/typescript-eslint
+    license: MIT
+    status: approved
+    uses: [strict-type-checked ESLint rules for TypeScript (LINT-01)]
+    notices: [MIT LICENSE]
+  - id: prettier
+    kind: tool
+    scope: sites
+    source: https://github.com/prettier/prettier
+    license: MIT
+    status: approved
+    uses: [deterministic source formatting verification (FMT-01)]
+    notices: [MIT LICENSE]
+  - id: vitest
+    kind: tool
+    scope: sites
+    source: https://github.com/vitest-dev/vitest
+    license: MIT
+    status: approved
+    uses: [native unit and behavioral test runner (TEST-01, BDD-01)]
+    notices: [MIT LICENSE]
+  - id: fast-check
+    kind: tool
+    scope: sites
+    source: https://github.com/dubzzz/fast-check
+    license: MIT
+    status: approved
+    uses: [property-based testing for bounds and manifest validators (PROP-01)]
+    notices: [MIT LICENSE]
+  - id: pstack-skills
+    kind: skill
+    scope: sites
+    source: https://github.com/backnotprop/pstack
+    revision: 4161d4ef5051574e825ffe70e2f43a2e49e4b3db
+    license: MIT
+    status: approved
+    uses: [create-verification-skill, maintain-verification-skill, tdd]
+    notices: [LICENSES/pstack-MIT.txt]
+  - id: bajor-generic-skills
+    kind: skill
+    scope: sites
+    source: https://github.com/bajor/skills
+    license: Apache-2.0
+    status: approved
+    uses: [blast-radius, correct, test-unit-review, typescript-best-practices]
+    notices: [Apache-2.0 LICENSE]

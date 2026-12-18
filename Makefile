@@ -1,0 +1,88 @@
+SHELL := /bin/sh
+PYTHON ?= python3
+PNPM ?= pnpm
+STAGED ?= 0
+BASE_SHA ?=
+REF ?=
+SKILLS_SOURCE ?=
+AFFECTED_FILTER ?=
+
+.PHONY: help bootstrap install-hooks skills-sync check-skills check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-type check-test check-pack check check-all test
+
+help:
+	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-type, check-test, check-pack, check, check-all"
+
+bootstrap: install-hooks
+	@$(PNPM) install --frozen-lockfile
+
+install-hooks:
+	@sh tools/install-hooks.sh
+
+skills-sync:
+	@if [ -z "$(REF)" ]; then echo "Usage: make skills-sync REF=<commit-sha>" >&2; exit 1; fi
+	@if [ -n "$(SKILLS_SOURCE)" ]; then \
+		$(PYTHON) tools/sites skills-sync --ref "$(REF)" --source "$(SKILLS_SOURCE)"; \
+	else \
+		$(PYTHON) tools/sites skills-sync --ref "$(REF)"; \
+	fi
+
+# Verifies lock hashes and upstream main provenance (SKL-01). Set SKILLS_SOURCE=<local-git-repo>
+# for offline local checks; ignored when CI=true so CI always verifies canonical GitHub.
+check-skills:
+	@if [ -n "$(SKILLS_SOURCE)" ] && [ "$${CI:-}" != "true" ]; then \
+		$(PYTHON) tools/sites check-skills --verify-source --source "$(SKILLS_SOURCE)"; \
+	else \
+		$(PYTHON) tools/sites check-skills --verify-source; \
+	fi
+
+check-fast-portable:
+	@if [ -n "$(BASE_SHA)" ]; then \
+		$(PYTHON) tools/sites check-fast-portable --base "$(BASE_SHA)"; \
+	else \
+		$(PYTHON) tools/sites check-fast-portable; \
+	fi
+	@$(PYTHON) -m unittest discover -s tools/tests -p 'test_*.py'
+
+check-hygiene:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(PYTHON) tools/sites check-hygiene --staged; \
+	elif [ -n "$(BASE_SHA)" ]; then \
+		$(PYTHON) tools/sites check-hygiene --base "$(BASE_SHA)"; \
+	else \
+		$(PYTHON) tools/sites check-hygiene; \
+	fi
+
+check-format:
+	@$(PNPM) run format:check
+
+check-lint:
+	@$(PNPM) run lint
+
+check-fast-staged:
+	@$(PYTHON) tools/sites check-fast-portable --staged
+	@$(PYTHON) tools/sites check-hygiene --staged
+	@$(MAKE) check-format
+	@$(MAKE) check-lint
+
+check-fast: check-fast-portable check-hygiene check-format check-lint
+
+check-type:
+	@if [ -n "$(AFFECTED_FILTER)" ]; then \
+		$(PNPM) $(AFFECTED_FILTER) run typecheck; \
+	else \
+		$(PNPM) run build; \
+		$(PNPM) run typecheck; \
+	fi
+
+check-test:
+	@mkdir -p build/results
+	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED $(PNPM) run test
+
+check-pack:
+	@$(PNPM) run pack:dry-run
+
+check: check-fast check-type check-test check-pack
+
+check-all: check
+
+test: check

@@ -1,0 +1,29 @@
+{
+  "name": "@unpolar/sites-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "format:check": "prettier --check --no-error-on-unmatched-pattern \"packages/**/*.{ts,json}\" \"plugins/**/*.{ts,json}\" \"*.{json,mjs,ts}\"",
+    "lint": "eslint --no-error-on-unmatched-pattern packages plugins vitest.config.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "pnpm -r --if-present build",
+    "test": "vitest run",
+    "pack:dry-run": "pnpm --filter @unpolar/sites-contract pack --dry-run"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "fast-check": "5.0.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

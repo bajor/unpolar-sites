@@ -1,0 +1,23 @@
+# Authoritative protected-path patterns for github.com/bajor/unpolar-sites (POL-01, PKG-01, SKL-02).
+# Any non-main diff touching one of these paths requires maintainer approval via GitHub Environment 'protected-paths'.
+protected_paths:
+  - packages/contract/**
+  - plugins/**/plugin.json
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - tsconfig*.json
+  - eslint.config.*
+  - Makefile
+  - licenses.yaml
+  - .github/workflows/**
+  - .github/CODEOWNERS
+  - .githooks/**
+  - tools/**
+  - skills.lock.json
+  - .agents/skills/**
+  - AGENTS.md
+  - CLAUDE.md
+  - .claude/settings.json
+  - LICENSE
+  - NOTICE
