@@ -3,6 +3,7 @@
 # entries are rejected by LIC-01 if referenced.
 inputs:
   - id: typescript
+    package: typescript
     kind: tool
     scope: sites
     source: https://github.com/microsoft/TypeScript
@@ -11,6 +12,7 @@ inputs:
     uses: [strict TypeScript compilation and type checking (TYPE-01)]
     notices: [Apache-2.0 LICENSE]
   - id: eslint
+    package: eslint
     kind: tool
     scope: sites
     source: https://github.com/eslint/eslint
@@ -18,7 +20,17 @@ inputs:
     status: approved
     uses: [strict JavaScript/TypeScript linting with noInlineConfig (LINT-01)]
     notices: [MIT LICENSE]
+  - id: eslint-js
+    package: "@eslint/js"
+    kind: tool
+    scope: sites
+    source: https://github.com/eslint/eslint
+    license: MIT
+    status: approved
+    uses: [ESLint recommended JS ruleset (LINT-01)]
+    notices: [MIT LICENSE]
   - id: typescript-eslint
+    package: typescript-eslint
     kind: tool
     scope: sites
     source: https://github.com/typescript-eslint/typescript-eslint
@@ -27,6 +39,7 @@ inputs:
     uses: [strict-type-checked ESLint rules for TypeScript (LINT-01)]
     notices: [MIT LICENSE]
   - id: prettier
+    package: prettier
     kind: tool
     scope: sites
     source: https://github.com/prettier/prettier
@@ -35,6 +48,7 @@ inputs:
     uses: [deterministic source formatting verification (FMT-01)]
     notices: [MIT LICENSE]
   - id: vitest
+    package: vitest
     kind: tool
     scope: sites
     source: https://github.com/vitest-dev/vitest
@@ -43,12 +57,22 @@ inputs:
     uses: [native unit and behavioral test runner (TEST-01, BDD-01)]
     notices: [MIT LICENSE]
   - id: fast-check
+    package: fast-check
     kind: tool
     scope: sites
     source: https://github.com/dubzzz/fast-check
     license: MIT
     status: approved
     uses: [property-based testing for bounds and manifest validators (PROP-01)]
+    notices: [MIT LICENSE]
+  - id: types-node
+    package: "@types/node"
+    kind: tool
+    scope: sites
+    source: https://github.com/DefinitelyTyped/DefinitelyTyped
+    license: MIT
+    status: approved
+    uses: [Node.js TypeScript definitions for test harness (TYPE-01)]
     notices: [MIT LICENSE]
   - id: pstack-skills
     kind: skill

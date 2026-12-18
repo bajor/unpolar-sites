@@ -12,19 +12,27 @@ SOURCE_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".sh
 SKIP_DIRS = frozenset({"node_modules", "dist", "build", "coverage", ".git", ".agents", "LICENSES"})
 SKIP_FILES = frozenset({"pnpm-lock.yaml", "skills.lock.json", "LICENSE", "NOTICE"})
 
-TS_SUPPRESSION_RE = re.compile(
-    r"(?://[^\n]*|/\*[\s\S]*?\*/)"
+TS_TOKEN_RE = re.compile(
+    r"""
+    (?P<line_comment>//[^\n]*)
+    | (?P<block_comment>/\*[\s\S]*?\*/)
+    | (?P<double_str>"(?:\\[\s\S]|[^"\\\n])*")
+    | (?P<single_str>'(?:\\[\s\S]|[^'\\\n])*')
+    | (?P<template_str>`(?:\\[\s\S]|[^`\\])*`)
+    """,
+    re.VERBOSE,
 )
 TS_FORBIDDEN_DIRECTIVE_RE = re.compile(
-    r"\b(?:eslint-disable(?:-next-line|-line)?|@ts-ignore|@ts-expect-error|@ts-nocheck)\b"
+    r"(?:\beslint-disable(?:-next-line|-line)?\b|@ts-(?:ignore|expect-error|nocheck)\b)"
 )
 PY_SUPPRESSION_RE = re.compile(
-    r"#[^\n]*(?:\bnoqa\b|type:\s*ignore\b|pylint:\s*disable\b)"
+    r"#[^\n]*(?:\bnoqa\b|type:\s*ignore\b|pylint:\s*disable\b|pyright:\s*ignore\b)"
 )
 
-IMPORT_SPECIFIER_RE = re.compile(
-    r"""(?:import\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?|export\s+(?:type\s+)?[\s\S]*?\s+from\s+|require\s*\()\s*["']([^"']+)["']"""
+IMPORT_FROM_RE = re.compile(
+    r"""(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:(?:\*\s+as\s+[A-Za-z_$][\w$]*|\*|\{[^;{}]*\}|[A-Za-z_$][\w$]*(?:\s*,\s*(?:\{[^;{}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*))?)\s+from\s+)?["']([^"']+)["']"""
 )
+REQUIRE_CALL_RE = re.compile(r"""\brequire\s*\(\s*["']([^"']+)["']\s*\)""")
 DYNAMIC_IMPORT_RE = re.compile(r"\bimport\s*\(")
 
 FORBIDDEN_RUNTIME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -41,21 +49,50 @@ FORBIDDEN_RUNTIME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("navigator.sendBeacon", re.compile(r"\bnavigator\.sendBeacon\b")),
     ("eval", re.compile(r"\beval\s*\(")),
     ("new Function", re.compile(r"\bnew\s+Function\b")),
-    ("data: script URL", re.compile(r"""["'`]data:(?:text|application)/javascript""", re.IGNORECASE)),
+    (
+        "data: script URL",
+        re.compile(r"""["'`]data:(?:text|application)/javascript""", re.IGNORECASE),
+    ),
     ("Blob script URL", re.compile(r"\bURL\.createObjectURL\s*\(")),
 )
 
 FORBIDDEN_IMPORT_MODULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("webextension messaging/storage API", re.compile(r"^(?:browser|chrome)(?:/|\.)|^webextension-polyfill$")),
-    ("Node.js built-in module", re.compile(r"^node:|^(?:fs|path|http|https|net|tls|dgram|child_process|os|worker_threads)$")),
-    ("UI presentation framework", re.compile(r"^(?:react|react-dom|vue|svelte|preact|solid-js)(?:/|$)")),
+    (
+        "webextension messaging/storage API",
+        re.compile(r"^(?:browser|chrome)(?:/|\.)|^webextension-polyfill$"),
+    ),
+    (
+        "Node.js built-in module",
+        re.compile(
+            r"^node:|^(?:fs|path|http|https|net|tls|dgram|child_process|os|worker_threads)$"
+        ),
+    ),
+    (
+        "UI presentation framework",
+        re.compile(r"^(?:react|react-dom|vue|svelte|preact|solid-js)(?:/|$)"),
+    ),
 )
 
 FORBIDDEN_R2_PATHS = ("documents", "plugins/youtube")
 
 
+def _iter_ts_comments(text: str) -> list[tuple[int, str]]:
+    """Return (start_offset, comment_text) for real TS/JS comments while skipping string literals."""
+    comments: list[tuple[int, str]] = []
+    for match in TS_TOKEN_RE.finditer(text):
+        if match.group("line_comment") is not None or match.group("block_comment") is not None:
+            comments.append((match.start(), match.group(0)))
+    return comments
+
+
 def _strip_ts_comments(text: str) -> str:
-    return TS_SUPPRESSION_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    """Remove real TS/JS comments while preserving string literals (including https:// URLs)."""
+    def _replace(match: re.Match[str]) -> str:
+        if match.group("line_comment") is not None or match.group("block_comment") is not None:
+            return "\n" * match.group(0).count("\n")
+        return match.group(0)
+
+    return TS_TOKEN_RE.sub(_replace, text)
 
 
 def _should_skip(rel_parts: tuple[str, ...], name: str) -> bool:
@@ -105,11 +142,10 @@ def check_lint_and_size(
             )
 
         if path.suffix in {".ts", ".tsx", ".js", ".mjs", ".cjs"}:
-            for match in TS_SUPPRESSION_RE.finditer(text):
-                comment = match.group(0)
+            for offset, comment in _iter_ts_comments(text):
                 directive = TS_FORBIDDEN_DIRECTIVE_RE.search(comment)
                 if directive is not None:
-                    line_no = text.count("\n", 0, match.start()) + 1
+                    line_no = text.count("\n", 0, offset) + 1
                     errors.append(
                         f"LINT-01: {label}:{line_no}: inline suppression '{directive.group(0)}' is forbidden"
                     )
@@ -132,7 +168,44 @@ def _is_purity_target(rel: Path) -> bool:
     return len(parts) >= 3 and parts[0] == "plugins" and parts[2] == "src"
 
 
-def check_file_purity(path: Path, *, label: str, is_contract: bool = False) -> list[str]:
+def _extract_import_specifiers(code_only: str) -> list[str]:
+    specifiers = [match.group(1) for match in IMPORT_FROM_RE.finditer(code_only)]
+    specifiers.extend(match.group(1) for match in REQUIRE_CALL_RE.finditer(code_only))
+    return specifiers
+
+
+def _check_relative_import(
+    path: Path,
+    specifier: str,
+    *,
+    label: str,
+    is_contract: bool,
+    plugin_root: Path | None,
+) -> str | None:
+    resolved_target = (path.parent / specifier).resolve()
+    if is_contract:
+        contract_src = (
+            path.parent
+            if path.parent.name == "src"
+            else next((p for p in path.parents if p.name == "src"), path.parent)
+        ).resolve()
+        if not resolved_target.is_relative_to(contract_src):
+            return f"DEP-01: {label}: relative import '{specifier}' escapes packages/contract/src"
+        return None
+    if plugin_root is not None and not resolved_target.is_relative_to(plugin_root.resolve()):
+        return f"DEP-01: {label}: cross-plugin or out-of-package relative import '{specifier}' is forbidden"
+    if "/plugins/" in specifier or specifier.startswith("../../"):
+        return f"DEP-01: {label}: cross-plugin relative import '{specifier}' is forbidden"
+    return None
+
+
+def check_file_purity(
+    path: Path,
+    *,
+    label: str,
+    is_contract: bool = False,
+    plugin_root: Path | None = None,
+) -> list[str]:
     """Inspect a single TypeScript/JavaScript source file for PURE-01 and DEP-01 violations."""
     text = path.read_text(encoding="utf-8", errors="replace")
     code_only = _strip_ts_comments(text)
@@ -141,13 +214,17 @@ def check_file_purity(path: Path, *, label: str, is_contract: bool = False) -> l
     if DYNAMIC_IMPORT_RE.search(code_only):
         errors.append(f"PURE-01: {label}: dynamic import() is forbidden")
 
-    for match in IMPORT_SPECIFIER_RE.finditer(code_only):
-        specifier = match.group(1)
+    for specifier in _extract_import_specifiers(code_only):
         if specifier.startswith("."):
-            if not is_contract and "/plugins/" in specifier:
-                errors.append(
-                    f"DEP-01: {label}: cross-plugin import '{specifier}' is forbidden"
-                )
+            rel_err = _check_relative_import(
+                path,
+                specifier,
+                label=label,
+                is_contract=is_contract,
+                plugin_root=plugin_root,
+            )
+            if rel_err is not None:
+                errors.append(rel_err)
             continue
         for reason, pattern in FORBIDDEN_IMPORT_MODULES:
             if pattern.search(specifier):
@@ -174,6 +251,12 @@ def check_file_purity(path: Path, *, label: str, is_contract: bool = False) -> l
     return errors
 
 
+def _resolve_plugin_root(root: Path, rel: Path) -> Path | None:
+    if len(rel.parts) >= 2 and rel.parts[0] == "plugins":
+        return root / "plugins" / rel.parts[1]
+    return None
+
+
 def check_purity(
     root: Path,
     *,
@@ -189,8 +272,18 @@ def check_purity(
                 errors.append(f"PURE-01: {path.as_posix()}: file does not exist")
                 continue
             rel = path.relative_to(root) if path.is_relative_to(root) else path
-            is_contract = len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
-            errors.extend(check_file_purity(path, label=rel.as_posix(), is_contract=is_contract))
+            is_contract = (
+                len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
+            )
+            plugin_root = _resolve_plugin_root(root, rel) if path.is_relative_to(root) else None
+            errors.extend(
+                check_file_purity(
+                    path,
+                    label=rel.as_posix(),
+                    is_contract=is_contract,
+                    plugin_root=plugin_root,
+                )
+            )
         return errors
 
     candidates = list_target_files(root, staged=staged, base=base)
@@ -202,5 +295,13 @@ def check_purity(
         if not _is_purity_target(rel):
             continue
         is_contract = rel.parts[0] == "packages" and rel.parts[1] == "contract"
-        errors.extend(check_file_purity(path, label=rel.as_posix(), is_contract=is_contract))
+        plugin_root = _resolve_plugin_root(root, rel)
+        errors.extend(
+            check_file_purity(
+                path,
+                label=rel.as_posix(),
+                is_contract=is_contract,
+                plugin_root=plugin_root,
+            )
+        )
     return errors

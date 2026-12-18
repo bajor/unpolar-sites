@@ -1,7 +1,6 @@
 #!/bin/sh
 set -eu
 
-REPO_ROOT="$(git rev-parse --show-toplevel)"
 GIT_COMMON_DIR="$(git rev-parse --git-common-dir)"
 HOOKS_DIR="$GIT_COMMON_DIR/hooks"
 
@@ -31,7 +30,7 @@ set -eu
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 if [ -x "$REPO_ROOT/.githooks/pre-push" ]; then
-  UNPOLAR_HOOK_NO_CHAIN=1 "$REPO_ROOT/.githooks/pre-push" "$@"
+  UNPOLAR_HOOK_NO_CHAIN=1 "$REPO_ROOT/.githooks/pre-push" "$@" </dev/null
 fi
 
 if [ -z "${ENTIRE_CHAINING_PRE_PUSH:-}" ] && [ $# -ge 1 ] && command -v entire >/dev/null 2>&1; then

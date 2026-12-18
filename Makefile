@@ -68,6 +68,7 @@ check-fast: check-fast-portable check-hygiene check-format check-lint
 
 check-type:
 	@if [ -n "$(AFFECTED_FILTER)" ]; then \
+		$(PNPM) --filter @unpolar/sites-contract run build; \
 		$(PNPM) $(AFFECTED_FILTER) run typecheck; \
 	else \
 		$(PNPM) run build; \

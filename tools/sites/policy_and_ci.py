@@ -60,6 +60,8 @@ ROOT_CONFIG_PATTERNS = (
     "Makefile",
     ".gitattributes",
     "licenses.yaml",
+    "LICENSE",
+    "NOTICE",
     "skills.lock.json",
     ".agents/**",
     ".githooks/**",
@@ -160,7 +162,7 @@ def run_affected(
                 item.decode("utf-8") for item in diff_proc.stdout.split(b"\x00") if item
             )
             touches_root = any(_matches_any(p, ROOT_CONFIG_PATTERNS) for p in changed)
-            run_ts = any(_matches_any(p, TS_TRIGGER_PATTERNS) for p in changed)
+            run_ts = touches_root or any(_matches_any(p, TS_TRIGGER_PATTERNS) for p in changed)
             run_actionlint = any(_matches_any(p, ACTIONLINT_TRIGGER_PATTERNS) for p in changed)
             affected_filter = _compute_affected_filter(changed, touches_root=touches_root)
             outputs = {
@@ -433,7 +435,12 @@ def check_contract_version(root: Path, base: str | None = None, head: str = "HEA
             diff_proc = run_git(
                 root, ["diff", "--name-only", "-z", f"{base}...{head}"], check=False
             )
-            if diff_proc.returncode == 0:
+            if diff_proc.returncode != 0:
+                detail = diff_proc.stderr.decode("utf-8", "replace").strip()
+                errors.append(
+                    f"REL-02: failed to diff against base '{base}': {detail or 'git diff error'}"
+                )
+            else:
                 changed = [
                     item.decode("utf-8") for item in diff_proc.stdout.split(b"\x00") if item
                 ]
