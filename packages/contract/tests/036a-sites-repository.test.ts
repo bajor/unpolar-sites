@@ -155,10 +155,15 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
         ],
         [
           "network.ts",
-          "export function load(): Promise<Response> { return fetch('https://x.com'); }\n",
+          'export function load(): Promise<Response> { const u = "https://x.com"; return fetch(u); }\n',
           "fetch",
         ],
         ["presentation.ts", 'import React from "react";\nexport const ui = React;\n', "react"],
+        [
+          "cross-plugin.ts",
+          'import { other } from "../../instagram/src/index.js";\nexport const x = other;\n',
+          "../../instagram/src/index.js",
+        ],
       ];
 
       for (const [fileName, source, expectedMention] of cases) {
@@ -169,6 +174,14 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
         expect(res.stderr).toContain(fileName);
         expect(res.stderr).toContain(expectedMention);
       }
+
+      const safeExportPath = join(dir, "safe-export.ts");
+      writeFileSync(
+        safeExportPath,
+        "export const x = 1;\nexport const msg = \"loaded from 'article'\";\n",
+      );
+      const safeRes = runSitesCli(["check-purity", "--file", safeExportPath]);
+      expect(safeRes.status).toBe(0);
     });
   });
 
@@ -257,6 +270,14 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
       expect(lintRes.stderr).toContain("LINT-01");
       expect(lintRes.stderr).toContain("suppressed.ts");
 
+      const tsExpectPath = join(dir, "ts-expect.ts");
+      const tsDirective = "// " + "@ts-" + "expect-error: bypass\nexport const bad = 1;\n";
+      writeFileSync(tsExpectPath, tsDirective);
+      const tsRes = runSitesCli(["check-lint-size", "--file", tsExpectPath]);
+      expect(tsRes.status).not.toBe(0);
+      expect(tsRes.stderr).toContain("LINT-01");
+      expect(tsRes.stderr).toContain("ts-expect.ts");
+
       const hugePath = join(dir, "too-long.ts");
       const lines = Array.from(
         { length: 1001 },
@@ -312,7 +333,7 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
     });
   });
 
-  it("@task-036a A2 confirms GitHub Actions ci.yml wires stage-S gates on ubuntu-latest", () => {
+  it("@task-036a A2 confirms GitHub Actions ci.yml wires stage-S gates on ubuntu-latest and HYG-01 fails on seeded artifact", () => {
     const ciYaml = readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf-8");
     expect(ciYaml).toContain("runs-on: ubuntu-latest");
     expect(ciYaml).toContain(
@@ -324,6 +345,20 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
     expect(ciYaml).toContain("actionlint:");
     expect(ciYaml).toContain("check-full:");
     expect(ciYaml).toContain("ci-gate:");
+
+    withTempDir((dir) => {
+      spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+      spawnSync("git", ["config", "user.name", "Test"], { cwd: dir });
+      spawnSync("git", ["config", "user.email", "test@example.invalid"], { cwd: dir });
+      writeFileSync(join(dir, "fake-weights.gguf"), "tiny");
+      spawnSync("git", ["add", "fake-weights.gguf"], { cwd: dir });
+      spawnSync("git", ["commit", "-q", "-m", "seed artifact"], { cwd: dir });
+
+      const hygRes = runSitesCli(["--root", dir, "check-hygiene", "--skip-secrets"]);
+      expect(hygRes.status).not.toBe(0);
+      expect(hygRes.stderr).toContain("HYG-01");
+      expect(hygRes.stderr).toContain("fake-weights.gguf");
+    });
   });
 
   it("@task-036a A3 verifies Apache-2.0 LICENSE, LIC-01 register, and zero consumer/private dependencies", () => {
@@ -343,7 +378,7 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
 
     await fc.assert(
       fc.property(
-        fc.string({ unit: "binary-ascii", maxLength: 3000 }),
+        fc.string({ unit: "binary", maxLength: 3000 }),
         fc.integer({ min: 1, max: 1200 }),
         fc.integer({ min: 4, max: 2400 }),
         (raw, maxChars, maxUtf8Bytes) => {

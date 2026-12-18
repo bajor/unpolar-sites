@@ -164,7 +164,7 @@ def validate_plugin_manifest(
         errors.append(f"SITE-01: {label}: missing required field '{key}'")
 
     schema = data.get("schema")
-    if isinstance(schema, bool) or schema != 1:
+    if not isinstance(schema, int) or isinstance(schema, bool) or schema != 1:
         errors.append(f"SITE-01: {label}: field 'schema' must be integer 1")
 
     site_id = data.get("siteId")

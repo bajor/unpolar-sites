@@ -56,6 +56,26 @@ class SitesToolingTests(unittest.TestCase):
             self.assertIn("run_ts=false", out)
             self.assertIn("run_actionlint=false", out)
 
+    def test_affected_runs_full_ts_when_tools_change(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_temp_repo(root)
+            tools_dir = root / "tools" / "sites"
+            tools_dir.mkdir(parents=True)
+            (tools_dir / "plugin_schema.py").write_text("x = 1\n", encoding="utf-8")
+            _git(root, "add", ".")
+            _git(root, "commit", "-q", "-m", "init")
+            base_sha = _git(root, "rev-parse", "HEAD")
+
+            (tools_dir / "plugin_schema.py").write_text("x = 2\n", encoding="utf-8")
+            _git(root, "add", ".")
+            _git(root, "commit", "-q", "-m", "edit validator")
+
+            code, out = run_affected(root, event_name="pull_request", base_sha=base_sha)
+            self.assertEqual(code, 0)
+            self.assertIn("diff_scoped=false", out)
+            self.assertIn("run_ts=true", out)
+
     def test_affected_scopes_single_plugin_pr(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import re
 import shutil
@@ -94,6 +95,7 @@ def check_licenses(root: Path) -> list[str]:
         return errors
 
     seen: dict[str, str] = {}
+    approved_packages: dict[str, str] = {}
     for entry in entries:
         entry_id = entry.get("id", "")
         if not entry_id:
@@ -113,6 +115,9 @@ def check_licenses(root: Path) -> list[str]:
                 f"LIC-01: licenses.yaml entry '{entry_id}' has invalid status '{status}'"
             )
         seen[entry_id] = status
+        pkg_name = entry.get("package", "")
+        if pkg_name:
+            approved_packages[pkg_name] = status
 
     for required_id in sorted(REQUIRED_APPROVED_INPUTS):
         status = seen.get(required_id)
@@ -121,6 +126,26 @@ def check_licenses(root: Path) -> list[str]:
                 f"LIC-01: licenses.yaml required input '{required_id}' must be 'approved' "
                 f"(found: {status or 'missing'})"
             )
+
+    pkg_files = [root / "package.json", *sorted(root.glob("packages/*/package.json")), *sorted(root.glob("plugins/*/package.json"))]
+    for pkg_file in pkg_files:
+        if not pkg_file.is_file():
+            continue
+        pkg_data = json.loads(pkg_file.read_text(encoding="utf-8"))
+        rel_pkg = pkg_file.relative_to(root).as_posix()
+        for section in ("dependencies", "devDependencies"):
+            deps = pkg_data.get(section, {})
+            if not isinstance(deps, dict):
+                continue
+            for dep_name in sorted(deps.keys()):
+                if dep_name == "@unpolar/sites-contract":
+                    continue
+                dep_status = approved_packages.get(dep_name)
+                if dep_status != "approved":
+                    errors.append(
+                        f"LIC-01: {rel_pkg}: dependency '{dep_name}' must be registered as 'approved' "
+                        f"in licenses.yaml (found: {dep_status or 'missing'})"
+                    )
     return errors
 
 
