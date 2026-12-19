@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="240" viewBox="0 0 680 240" role="img" aria-label="@unpolar/sites-workspace workspace architecture diagram">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0" y="0" width="680" height="240" fill="#ffffff" />
+  <text x="40" y="34" font-size="18" font-weight="700" fill="#0f172a">@unpolar/sites-workspace — Workspace Package Architecture</text>
+  <text x="40" y="54" font-size="12" fill="#475569">Generated from pnpm-workspace.yaml and package.json (DIAG-01; do not hand-edit)</text>
+  <g id="group-contract" data-group="contract" data-gate="PURE-01">
+    <rect x="40" y="68" width="600" height="118" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="1.8" />
+    <text x="56" y="92" font-size="13" font-weight="700" fill="#047857">SitePlugin Contract (PURE-01)</text>
+    <g class="package" id="pkg-packages-contract" data-package="@unpolar/sites-contract" data-path="packages/contract" data-group="contract">
+      <rect x="218" y="106" width="244" height="58" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
+      <text x="340" y="131" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">@unpolar/sites-contract</text>
+      <text x="340" y="150" text-anchor="middle" font-size="11" fill="#475569">packages/contract</text>
+    </g>
+  </g>
+  <g id="edges" fill="none" stroke="#475569" stroke-width="1.6">
+  </g>
+  <text x="40" y="222" font-size="11" fill="#64748b">Legend: Arrow A -&gt; B means package A depends on package B. PURE-01 groups hold DOM-only packages with zero consumer coupling.</text>
+</svg>

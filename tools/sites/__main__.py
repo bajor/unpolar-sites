@@ -10,6 +10,12 @@ _REPO_ROOT = str(Path(__file__).resolve().parent.parent.parent)
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from tools.sites.arch_diagram import (
+    DEFAULT_DIAGRAM_REL_PATH,
+    check_architecture_diagram,
+    render_repo_architecture_svg,
+    write_architecture_diagram,
+)
 from tools.sites.governance_checks import (
     check_hygiene,
     check_licenses,
@@ -33,6 +39,19 @@ def _print_result(name: str, errors: list[str]) -> int:
         return 1
     print(f"{name}: PASS")
     return 0
+
+
+def _run_gen_arch_diagram(root: Path, *, output_rel: str, stdout: bool) -> int:
+    try:
+        if stdout:
+            sys.stdout.write(render_repo_architecture_svg(root))
+            return 0
+        written = write_architecture_diagram(root, output_rel=output_rel)
+        print(f"gen-arch-diagram: wrote {written.relative_to(root).as_posix()}")
+        return 0
+    except (TypeError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -88,6 +107,13 @@ def _build_parser() -> argparse.ArgumentParser:
     ver_cmd = sub.add_parser("check-contract-version")
     ver_cmd.add_argument("--base", default=None)
     ver_cmd.add_argument("--head", default="HEAD")
+
+    gen_diag_cmd = sub.add_parser("gen-arch-diagram")
+    gen_diag_cmd.add_argument("--output", default=DEFAULT_DIAGRAM_REL_PATH)
+    gen_diag_cmd.add_argument("--stdout", action="store_true")
+
+    chk_diag_cmd = sub.add_parser("check-arch-diagram")
+    chk_diag_cmd.add_argument("--diagram", default=DEFAULT_DIAGRAM_REL_PATH)
 
     return parser
 
@@ -163,6 +189,13 @@ def main(argv: list[str] | None = None) -> int:
         return _print_result(
             "check-contract-version",
             check_contract_version(root, base=args.base, head=args.head),
+        )
+    if args.command == "gen-arch-diagram":
+        return _run_gen_arch_diagram(root, output_rel=args.output, stdout=args.stdout)
+    if args.command == "check-arch-diagram":
+        return _print_result(
+            "check-arch-diagram",
+            check_architecture_diagram(root, diagram_rel=args.diagram),
         )
     return 1
 
