@@ -198,6 +198,18 @@ jobs:
             python3 tools/sites check-contract-version
           fi
 
+  # Advisory/nightly DIAG-01 check (ADR-0064): detects workspace diagram drift without blocking PR merges.
+  arch-diagram:
+    name: "advisory architecture diagram check (DIAG-01)"
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check architecture diagram freshness (DIAG-01 advisory)
+        continue-on-error: true
+        run: make check-arch-diagram
+
   ci-gate:
     name: "ci-gate"
     if: always()

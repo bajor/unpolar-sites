@@ -7,10 +7,10 @@ REF ?=
 SKILLS_SOURCE ?=
 AFFECTED_FILTER ?=
 
-.PHONY: help bootstrap install-hooks skills-sync check-skills check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-type check-test check-pack check check-all test
+.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-type check-test check-pack check check-all test
 
 help:
-	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-type, check-test, check-pack, check, check-all"
+	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-type, check-test, check-pack, check, check-all"
 
 bootstrap: install-hooks
 	@$(PNPM) install --frozen-lockfile
@@ -34,6 +34,14 @@ check-skills:
 	else \
 		$(PYTHON) tools/sites check-skills --verify-source; \
 	fi
+
+# Advisory/nightly architecture diagram generator and DIAG-01 drift check (ADR-0064).
+# Kept out of check-fast, check, and pre-commit by design.
+gen-arch-diagram:
+	@$(PYTHON) tools/sites gen-arch-diagram
+
+check-arch-diagram:
+	@$(PYTHON) tools/sites check-arch-diagram
 
 check-fast-portable:
 	@if [ -n "$(BASE_SHA)" ]; then \
