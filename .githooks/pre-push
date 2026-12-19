@@ -21,6 +21,9 @@ else
   PROOF_BASE="/tmp"
 fi
 
+python3 "$REPO_ROOT/.agents/skills/verify-sites-contract/scripts/verify_sites_contract.py" all \
+  --evidence-dir "$PROOF_BASE/verify-sites-contract-proof" </dev/null
+
 python3 "$REPO_ROOT/.agents/skills/verify-performance-sync/scripts/verify_performance_sync.py" all \
   --branch-safe --evidence-dir "$PROOF_BASE/verify-performance-sync-sites-proof" </dev/null
 
