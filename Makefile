@@ -85,6 +85,8 @@ check-pack:
 check: check-fast check-type check-test check-pack
 
 check-all: check
+	@$(PYTHON) .agents/skills/verify-sites-contract/scripts/verify_sites_contract.py all \
+		--evidence-dir /tmp/verify-sites-contract-proof
 	@$(PYTHON) .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all \
 		--branch-safe --evidence-dir /tmp/verify-performance-sync-sites-proof
 
