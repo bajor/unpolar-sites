@@ -57,6 +57,35 @@
         }
       }
     },
+    "simplicity-and-reuse": {
+      "tree_sha256": "2723cd9d3a0064a5202b2300c26048def0068e62ac9a5232279a679760731885",
+      "files": {
+        "SKILL.md": {
+          "sha256": "10f7a560ee2c1424e15da045c716925a97b5a1cd2d17376fbf4a27f8750872d4",
+          "mode": "100644"
+        },
+        "features/README.md": {
+          "sha256": "d8db803d5b53a732431447e3471bad0737bffb16d8079b624b83a447a24149a5",
+          "mode": "100644"
+        },
+        "features/indirection-and-layers.md": {
+          "sha256": "c8c1730d72077991b14345b47ab1d11a00c76dda9fbfb948688b19dbd7b7b296",
+          "mode": "100644"
+        },
+        "features/readability-and-types.md": {
+          "sha256": "19d3507d012edf3538a7c2ad6b77171ce03e25635203e5502cbdfd6770a40d9a",
+          "mode": "100644"
+        },
+        "features/reuse-and-dry.md": {
+          "sha256": "7d38e5b54803d993dc8bf69387e79538581761ae7e5d1e6f77e811ca5cbdccf1",
+          "mode": "100644"
+        },
+        "scripts/inspect_diff.py": {
+          "sha256": "f6d0f37bc03fc4e522c08a47a9b610169adf66efe9e832bec37635c4562fe756",
+          "mode": "100755"
+        }
+      }
+    },
     "tdd": {
       "tree_sha256": "789603258b4be4298522051ee950709e2aecb9a80e645d97eacf333a02e1ef5b",
       "files": {

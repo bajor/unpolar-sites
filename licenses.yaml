@@ -89,5 +89,5 @@ inputs:
     source: https://github.com/bajor/skills
     license: Apache-2.0
     status: approved
-    uses: [blast-radius, correct, test-unit-review, typescript-best-practices]
+    uses: [blast-radius, correct, simplicity-and-reuse, test-unit-review, typescript-best-practices]
     notices: [Apache-2.0 LICENSE]
