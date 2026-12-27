@@ -87,6 +87,14 @@ function isRealMediaUrl(url: string): boolean {
   return url.startsWith("https://") || url.startsWith("http://");
 }
 
+function collectMediaToken(media: Element): string {
+  const src = media.getAttribute("src") ?? "";
+  const poster = media.getAttribute("poster") ?? "";
+  if (isRealMediaUrl(src)) return src;
+  if (isRealMediaUrl(poster)) return poster;
+  return src.startsWith("blob:") ? src : "";
+}
+
 function inspectEphemeralCardKey(item: Element): {
   readonly cardId: string;
   readonly mediaUrl: string;
@@ -100,8 +108,8 @@ function inspectEphemeralCardKey(item: Element): {
     if (media.closest("header, footer, form") !== null) continue;
     const mediaId = media.getAttribute("data-media-id") ?? "";
     if (mediaId.length > 0) idParts.push(`mid:${mediaId}`);
-    const src = media.getAttribute("src") ?? media.getAttribute("poster") ?? "";
-    if (isRealMediaUrl(src)) mediaUrls.push(src);
+    const token = collectMediaToken(media);
+    if (token.length > 0) mediaUrls.push(token);
   }
   return { cardId: idParts.join("|"), mediaUrl: mediaUrls.join("|") };
 }
