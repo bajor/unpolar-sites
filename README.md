@@ -27,9 +27,15 @@ repository.
   (`PURE-01`), file size (`SIZE-01`), manifest schema (`SITE-01`), skills lock
   (`SKL-01`), licenses (`LIC-01`), open-source isolation (`OSS-01`), and shared
   repo hygiene (`HYG-01`).
-- `make check` — full workspace checks: `check-fast`, strict TypeScript build
-  (`TYPE-01`), Vitest behavioral & property suites (`TEST-01`, `BDD-01`,
-  `PROP-01`, `BUDGET-04`), and `pnpm pack` dry-run verification.
+- `make check` — full workspace checks: `check-fast`, `REL-02` contract & tag
+  immutability (`check-contract-version`), strict TypeScript build (`TYPE-01`),
+  Vitest behavioral & property suites (`TEST-01`, `BDD-01`, `PROP-01`,
+  `BUDGET-04`), and `pnpm pack` dry-run verification.
+- `make release-publish` — build deterministic `unpolar-sites-vMAJOR.MINOR.0.tgz`,
+  `SHA256SUMS`, and `release.json` on green `main` and publish the immutable
+  GitHub Release (`REL-02`; skips docs-only merges cleanly). Remote-only repo
+  hardening: keep GitHub's native **Immutable releases** setting and a
+  `refs/tags/v*` tag-protection ruleset enabled on `github.com/bajor/unpolar-sites`.
 - `make check-skills` — verify `skills.lock.json` integrity and upstream `main`
   provenance.
 - `make skills-sync REF=<commit-sha>` — sync vendored generic skills from

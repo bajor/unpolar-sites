@@ -282,3 +282,35 @@ jobs:
 
           print("ci-gate passed.")
           PY
+
+  release-publish:
+    name: "publish immutable GitHub Release on github.com/bajor/unpolar-sites (REL-02)"
+    needs: [ci-gate]
+    if: ${{ !cancelled() && needs.ci-gate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+      - name: Install pnpm and workspace dependencies
+        run: |
+          npm install -g pnpm@11.9.0
+          pnpm install --frozen-lockfile
+      - name: Publish immutable @unpolar/sites GitHub Release (REL-02)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make release-publish
+      - name: Qualify published HTTPS tarball without credentials (REL-02, OSS-01)
+        if: ${{ hashFiles('build/release/release.json') != '' }}
+        run: env -u GH_TOKEN -u GITHUB_TOKEN python3 tools/sites verify-published-release --manifest build/release/release.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && hashFiles('build/release/release.json') != '' }}
+        with:
+          name: sites-release-${{ github.sha }}
+          path: build/release/**/*
