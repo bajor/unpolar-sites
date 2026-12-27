@@ -65,6 +65,15 @@ inputs:
     status: approved
     uses: [property-based testing for bounds and manifest validators (PROP-01)]
     notices: [MIT LICENSE]
+  - id: happy-dom
+    package: happy-dom
+    kind: tool
+    scope: sites
+    source: https://github.com/capricorn86/happy-dom
+    license: MIT
+    status: approved
+    uses: [synthetic DOM parsing and selector execution in Vitest behavioral suites (BDD-01)]
+    notices: [MIT LICENSE]
   - id: types-node
     package: "@types/node"
     kind: tool

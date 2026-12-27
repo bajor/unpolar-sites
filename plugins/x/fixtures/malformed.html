@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <main>
+      <div data-testid="primaryColumn">
+        <article data-testid="tweet" id="x-missing-representation">
+          <div data-testid="User-Name">
+            <a href="/broken_author"><span>Broken Author</span><span>@broken_author</span></a>
+            <a href="/broken_author/status/4001"><time datetime="2026-12-27T09:00:00Z">1h</time></a>
+          </div>
+          <div class="unrecognized-wrapper">Raw container fallback text that must never be extracted</div>
+        </article>
+
+        <article data-testid="tweet" id="x-ambiguous-representation">
+          <div data-testid="User-Name">
+            <a href="/ambig_author"><span>Ambig Author</span><span>@ambig_author</span></a>
+            <a href="/ambig_author/status/4002"><time datetime="2026-12-27T09:05:00Z">1h</time></a>
+          </div>
+          <div data-testid="tweetText"><span>Primary candidate A</span></div>
+          <div data-testid="tweetText"><span>Conflicting candidate B</span></div>
+        </article>
+
+        <div id="x-not-an-article">Not a tweet element</div>
+      </div>
+    </main>
+  </body>
+</html>

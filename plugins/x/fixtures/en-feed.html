@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <main>
+      <div data-testid="primaryColumn">
+        <article data-testid="tweet" id="tweet-standard">
+          <div data-testid="Tweet-User-Avatar">
+            <img src="https://media.example.invalid/avatar-1.jpg" alt="Synthetic Author avatar" />
+          </div>
+          <div data-testid="User-Name">
+            <a href="/synthetic_author"><span>Synthetic Author</span><span>@synthetic_author</span></a>
+            <a href="/synthetic_author/status/1001"><time datetime="2026-12-27T09:00:00Z">2h</time></a>
+          </div>
+          <div class="reply-context">Replying to <a href="/synthetic_target">@synthetic_target</a></div>
+          <div data-testid="tweetText">
+            <span>First synthetic post body with </span><a href="/hashtag/local">#local</a>
+            <img src="https://media.example.invalid/emoji.svg" alt="🚀" />
+          </div>
+          <div role="group" aria-label="42 replies, 18 reposts, 120 likes">
+            <button data-testid="reply" type="button">42</button>
+            <button data-testid="retweet" type="button">18</button>
+            <button data-testid="like" type="button">120</button>
+          </div>
+        </article>
+
+        <article data-testid="tweet" id="tweet-quote">
+          <div data-testid="User-Name">
+            <a href="/outer_author"><span>Outer Author</span><span>@outer_author</span></a>
+            <a href="/outer_author/status/1002"><time datetime="2026-12-27T09:10:00Z">1h</time></a>
+          </div>
+          <div data-testid="tweetText"><span>Outer commentary on a linked note</span></div>
+          <div data-testid="quoteTweet" role="link" tabindex="0">
+            <div data-testid="socialContext">Quoted context banner</div>
+            <div data-testid="User-Name">
+              <a href="/quoted_author"><span>Quoted Author</span><span>@quoted_author</span></a>
+              <a href="/quoted_author/status/9001"><time datetime="2026-12-26T12:00:00Z">1d</time></a>
+            </div>
+            <div data-testid="tweetText"><span>Quoted inner post text</span></div>
+            <div role="group"><button data-testid="like" type="button">99</button></div>
+          </div>
+          <div role="group"><button data-testid="like" type="button">15</button></div>
+        </article>
+
+        <article data-testid="tweet" id="tweet-repost-duplicate">
+          <div data-testid="socialContext"><span>Synthetic Sharer reposted</span></div>
+          <div data-testid="User-Name">
+            <a href="/synthetic_author"><span>Synthetic Author</span><span>@synthetic_author</span></a>
+            <a href="/synthetic_author/status/1001"><time datetime="2026-12-27T09:00:00Z">2h</time></a>
+          </div>
+          <div data-testid="tweetText">
+            <span>First synthetic post body with </span><a href="/hashtag/local">#local</a>
+            <img src="https://media.example.invalid/emoji.svg" alt="🚀" />
+          </div>
+          <div role="group"><button data-testid="retweet" type="button">18</button></div>
+        </article>
+
+        <article data-testid="tweet" id="tweet-media-only">
+          <div data-testid="User-Name">
+            <a href="/photo_author"><span>Photo Author</span><span>@photo_author</span></a>
+            <a href="/photo_author/status/1003"><time datetime="2026-12-27T09:20:00Z">50m</time></a>
+          </div>
+          <div data-testid="tweetPhoto">
+            <img src="https://media.example.invalid/photo-only.jpg" alt="Synthetic landscape" />
+          </div>
+          <div role="group"><button data-testid="like" type="button">5</button></div>
+        </article>
+
+        <article data-testid="tweet" id="tweet-whitespace-only">
+          <div data-testid="User-Name">
+            <a href="/blank_author"><span>Blank Author</span><span>@blank_author</span></a>
+            <a href="/blank_author/status/1004"><time datetime="2026-12-27T09:25:00Z">45m</time></a>
+          </div>
+          <div data-testid="tweetText"><span>&#x200B;   &#xFEFF;&#x200D;  </span></div>
+          <div role="group"><button data-testid="like" type="button">1</button></div>
+        </article>
+
+        <article data-testid="tweet" id="tweet-show-more">
+          <div data-testid="User-Name">
+            <a href="/long_author"><span>Long Author</span><span>@long_author</span></a>
+            <a href="/long_author/status/1005"><time datetime="2026-12-27T09:30:00Z">40m</time></a>
+          </div>
+          <div data-testid="tweetText">
+            <span class="body-copy">Truncated preview paragraph</span>
+            <button data-testid="tweet-text-show-more-link" type="button">Show more</button>
+          </div>
+          <div role="group"><button data-testid="like" type="button">7</button></div>
+        </article>
+
+        <article data-testid="tweet" id="tweet-card-and-poll">
+          <div data-testid="User-Name">
+            <a href="/poll_author"><span>Poll Author</span><span>@poll_author</span></a>
+            <a href="/poll_author/status/1006"><time datetime="2026-12-27T09:35:00Z">35m</time></a>
+          </div>
+          <div data-testid="tweetText"><span>Weekly design check</span></div>
+          <div data-testid="card.wrapper">
+            <div data-testid="card.layoutLarge.detail">
+              <span>Local inference architecture notes</span>
+            </div>
+          </div>
+          <div data-testid="cardPoll">
+            <div role="radio">Option Alpha</div>
+            <div role="radio">Option Beta</div>
+            <div data-testid="pollMeta" role="status">240 votes · 3 hours left</div>
+          </div>
+        </article>
+      </div>
+
+      <aside data-testid="sidebarColumn">
+        <article data-testid="tweet" id="sidebar-decoy">
+          <div data-testid="tweetText"><span>Sidebar decoy must never be discovered</span></div>
+        </article>
+      </aside>
+    </main>
+  </body>
+</html>

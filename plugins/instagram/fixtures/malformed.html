@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <main>
+      <article class="x-broken" id="ig-missing-representation">
+        <header>
+          <a href="/broken_ig/">broken_ig</a>
+        </header>
+        <div class="unknown-shell">Unstructured fallback text that must never be extracted</div>
+      </article>
+
+      <article class="x-ambig" id="ig-ambiguous-representation">
+        <header>
+          <a href="/ambig_ig/">ambig_ig</a>
+        </header>
+        <div role="presentation">
+          <img src="https://media.example.invalid/ambig.jpg" alt="" />
+        </div>
+        <div class="x-cap-a"><span dir="auto">Candidate caption A</span></div>
+        <div class="x-cap-b"><span dir="auto">Conflicting caption B</span></div>
+        <a href="/p/AMBIG01/"><time datetime="2026-12-27T09:00:00Z">1h</time></a>
+      </article>
+
+      <div id="ig-not-an-article">Not an Instagram article</div>
+    </main>
+  </body>
+</html>
