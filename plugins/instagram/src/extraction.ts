@@ -111,10 +111,6 @@ export function matchesInstagramPage(url: URL, document: Document): PageMatchRes
   return { kind: "Idle" };
 }
 
-function hasArticleAncestor(element: Element): boolean {
-  return element.parentElement !== null && element.parentElement.closest("article") !== null;
-}
-
 export function discoverInstagramItems(
   root: ParentNode,
   document: Document,
@@ -129,7 +125,7 @@ export function discoverInstagramItems(
   }
 
   const items = Array.from(searchRoot.querySelectorAll("article")).filter(
-    (el) => el.closest("aside, nav") === null && !hasArticleAncestor(el),
+    (el) => el.closest("aside, nav") === null && el.parentElement?.closest("article") == null,
   );
   if (items.length === 0) {
     return { kind: "Degraded", reason: "missingItemContainers" };
@@ -143,12 +139,8 @@ export function isValidInstagramArticle(item: Element): boolean {
 
 function normalizeHrefPath(href: string): string {
   const trimmed = href.trim();
-  if (trimmed.length === 0) {
-    return "";
-  }
   try {
-    const parsed = new URL(trimmed, "https://www.instagram.com");
-    return normalizePathname(parsed.pathname);
+    return normalizePathname(new URL(trimmed, "https://www.instagram.com").pathname);
   } catch {
     return normalizePathname(trimmed);
   }
@@ -196,16 +188,9 @@ function keepOutermost(elements: readonly Element[]): readonly Element[] {
 }
 
 function hasPostMedia(item: Element): boolean {
-  const mediaNodes = item.querySelectorAll(
-    'video, [data-testid="media-container"], [role="presentation"] img, img',
+  return Array.from(item.querySelectorAll('video, [data-testid="media-container"], img')).some(
+    (node) => node.closest("header, footer, form") === null,
   );
-  for (const node of mediaNodes) {
-    if (node.closest("header, footer, form") !== null) {
-      continue;
-    }
-    return true;
-  }
-  return false;
 }
 
 interface ResolvedInstagramStructure {
@@ -289,15 +274,10 @@ export function inspectInstagramStructure(
 }
 
 function isAuthorProfileLink(element: Element, headerAuthorHrefs: ReadonlySet<string>): boolean {
-  if (element.tagName.toUpperCase() !== "A") {
-    return false;
-  }
-  const href = element.getAttribute("href");
-  if (href === null) {
-    return false;
-  }
-  const normalized = normalizeHrefPath(href);
-  return headerAuthorHrefs.has(normalized);
+  return (
+    element.tagName.toUpperCase() === "A" &&
+    headerAuthorHrefs.has(normalizeHrefPath(element.getAttribute("href") ?? ""))
+  );
 }
 
 export function extractInstagramText(

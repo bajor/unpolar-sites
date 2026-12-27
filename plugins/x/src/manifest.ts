@@ -48,13 +48,6 @@ const ALIAS_MAP: Readonly<Record<RegistrableDomain, RegistrableDomain>> = Object
   [parseDomain("twitter.com")]: parseDomain("x.com"),
 });
 
-export const X_SUPPORTED_HOSTS: ReadonlySet<string> = new Set([
-  "x.com",
-  "www.x.com",
-  "mobile.x.com",
-  "twitter.com",
-]);
-
 export const X_MANIFEST: PluginManifest = Object.freeze({
   schema: 1,
   siteId: parseSiteId("x"),
@@ -68,3 +61,7 @@ export const X_MANIFEST: PluginManifest = Object.freeze({
   canonicalDomainAliases: ALIAS_MAP,
   reads: Object.freeze(["post text"]),
 });
+
+export const X_SUPPORTED_HOSTS: ReadonlySet<string> = new Set(
+  X_MANIFEST.matches.map((pattern) => new URL(pattern).hostname),
+);

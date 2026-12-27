@@ -125,7 +125,7 @@ export function matchesXPage(url: URL, document: Document): PageMatchResult {
   return { kind: "Supported", view: "timeline" };
 }
 
-function isNestedInside(element: Element, ancestor: Element | null): boolean {
+export function isNestedInside(element: Element, ancestor: Element | null): boolean {
   return ancestor !== null && (element === ancestor || ancestor.contains(element));
 }
 
@@ -214,10 +214,10 @@ export function inspectXStructure(item: Element): ResolvedXStructure | DegradedE
   }
   const quoteContainer = quoteContainers[0] ?? null;
 
-  const unexpectedNestedArticles = Array.from(
+  const hasUnexpectedNestedArticles = Array.from(
     item.querySelectorAll('article[data-testid="tweet"]'),
-  ).filter((nested) => !isNestedInside(nested, quoteContainer));
-  if (unexpectedNestedArticles.length > 0) {
+  ).some((nested) => !isNestedInside(nested, quoteContainer));
+  if (hasUnexpectedNestedArticles) {
     return { kind: "Degraded", reason: "ambiguousStructure" };
   }
 
@@ -267,20 +267,13 @@ export function inspectXStructure(item: Element): ResolvedXStructure | DegradedE
   };
 }
 
-function shouldSkipXElement(element: Element): boolean {
-  return element.matches(EXCLUDED_TEXT_DESCENDANT_SELECTOR);
-}
-
 function appendSection(
   element: Element,
   accumulator: BoundedTextAccumulator,
   separator: string,
 ): void {
-  if (accumulator.isFull) {
-    return;
-  }
   accumulator.beginSegment(separator);
-  collectElementText(element, accumulator, shouldSkipXElement);
+  collectElementText(element, accumulator, (el) => el.matches(EXCLUDED_TEXT_DESCENDANT_SELECTOR));
 }
 
 export function extractXText(item: Element, bounds: ExtractionBounds): TextExtractionResult {
