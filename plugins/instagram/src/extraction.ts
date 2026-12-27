@@ -47,10 +47,6 @@ const EXCLUDED_CAPTION_ANCESTOR_SELECTOR = [
   '[role="list"]',
   '[role="listitem"]',
   "[aria-live]",
-  '[data-testid="media-container"]',
-  '[data-testid="carousel-indicator"]',
-  '[data-testid="comment-item"]',
-  '[data-testid="post-actions"]',
 ].join(", ");
 
 const EXCLUDED_TEXT_DESCENDANT_SELECTOR = [
@@ -68,16 +64,11 @@ const EXCLUDED_TEXT_DESCENDANT_SELECTOR = [
   '[role="progressbar"]',
   "[aria-live]",
   '[aria-hidden="true"]',
-  '[data-testid="carousel-indicator"]',
-  '[data-testid="author-handle"]',
 ].join(", ");
 
 function normalizePathname(pathname: string): string {
   const lower = pathname.toLowerCase();
-  if (lower.length > 1 && lower.endsWith("/")) {
-    return lower.slice(0, -1);
-  }
-  return lower;
+  return lower.length > 1 && lower.endsWith("/") ? lower.slice(0, -1) : lower;
 }
 
 function isLoginWall(document: Document): boolean {
@@ -91,22 +82,17 @@ function isLoginWall(document: Document): boolean {
 }
 
 export function matchesInstagramPage(url: URL, document: Document): PageMatchResult {
-  if (url.protocol !== "https:") {
-    return { kind: "Unsupported" };
-  }
-  if (!INSTAGRAM_SUPPORTED_HOSTS.has(url.hostname.toLowerCase())) {
+  if (url.protocol !== "https:" || !INSTAGRAM_SUPPORTED_HOSTS.has(url.hostname.toLowerCase())) {
     return { kind: "Unsupported" };
   }
   const pathname = normalizePathname(url.pathname);
   if (pathname === "/") {
     return isLoginWall(document) ? { kind: "Idle" } : { kind: "Supported", view: "home" };
   }
-  const permalinkMatch = PERMALINK_PATH_RE.exec(pathname);
-  if (permalinkMatch !== null) {
-    const leadingSegment = permalinkMatch[1];
-    if (leadingSegment === undefined || !RESERVED_IDLE_PREFIXES.has(leadingSegment)) {
-      return { kind: "Supported", view: "permalink" };
-    }
+  const match = PERMALINK_PATH_RE.exec(pathname);
+  const leading = match?.[1];
+  if (match !== null && (leading === undefined || !RESERVED_IDLE_PREFIXES.has(leading))) {
+    return { kind: "Supported", view: "permalink" };
   }
   return { kind: "Idle" };
 }
@@ -118,19 +104,16 @@ export function discoverInstagramItems(
   let searchRoot: ParentNode = root;
   if (root === document) {
     const main = document.querySelector('main, [role="main"]');
-    if (main === null) {
-      return { kind: "Degraded", reason: "missingFeedRoot" };
-    }
+    if (main === null) return { kind: "Degraded", reason: "missingFeedRoot" };
     searchRoot = main;
   }
 
   const items = Array.from(searchRoot.querySelectorAll("article")).filter(
     (el) => el.closest("aside, nav") === null && el.parentElement?.closest("article") == null,
   );
-  if (items.length === 0) {
-    return { kind: "Degraded", reason: "missingItemContainers" };
-  }
-  return { kind: "Items", items };
+  return items.length === 0
+    ? { kind: "Degraded", reason: "missingItemContainers" }
+    : { kind: "Items", items };
 }
 
 export function isValidInstagramArticle(item: Element): boolean {
@@ -146,17 +129,13 @@ function normalizeHrefPath(href: string): string {
   }
 }
 
-export function collectHeaderAuthorHrefs(item: Element): ReadonlySet<string> {
+function collectHeaderAuthorHrefs(item: Element): ReadonlySet<string> {
   const hrefs = new Set<string>();
   const header = item.querySelector("header");
-  if (header === null) {
-    return hrefs;
-  }
+  if (header === null) return hrefs;
   for (const link of header.querySelectorAll("a[href]")) {
     const path = normalizeHrefPath(link.getAttribute("href") ?? "");
-    if (path.length > 1) {
-      hrefs.add(path);
-    }
+    if (path.length > 1) hrefs.add(path);
   }
   return hrefs;
 }
@@ -172,12 +151,8 @@ function isEngagementSection(section: Element): boolean {
 function isInsideExcludedContainer(element: Element, item: Element): boolean {
   let current: Element | null = element;
   while (current !== null && current !== item) {
-    if (current.matches(EXCLUDED_CAPTION_ANCESTOR_SELECTOR)) {
-      return true;
-    }
-    if (current.tagName.toUpperCase() === "SECTION" && isEngagementSection(current)) {
-      return true;
-    }
+    if (current.matches(EXCLUDED_CAPTION_ANCESTOR_SELECTOR)) return true;
+    if (current.tagName.toUpperCase() === "SECTION" && isEngagementSection(current)) return true;
     current = current.parentElement;
   }
   return false;
@@ -188,7 +163,7 @@ function keepOutermost(elements: readonly Element[]): readonly Element[] {
 }
 
 function hasPostMedia(item: Element): boolean {
-  return Array.from(item.querySelectorAll('video, [data-testid="media-container"], img')).some(
+  return Array.from(item.querySelectorAll("video, img")).some(
     (node) => node.closest("header, footer, form") === null,
   );
 }
@@ -197,79 +172,43 @@ interface ResolvedInstagramStructure {
   readonly kind: "Resolved";
   readonly captionNode: Element | null;
   readonly headerAuthorHrefs: ReadonlySet<string>;
-  readonly hasMedia: boolean;
+}
+
+function resolveCaptionCandidate(
+  item: Element,
+): { readonly kind: "Ok"; readonly node: Element | null } | DegradedExtraction {
+  const headings = Array.from(item.querySelectorAll("h1")).filter(
+    (el) => el.closest("header") === null,
+  );
+  if (headings.length > 1) return { kind: "Degraded", reason: "ambiguousStructure" };
+  if (headings.length === 1) return { kind: "Ok", node: headings[0] ?? null };
+
+  const structural = keepOutermost(
+    Array.from(item.querySelectorAll('[dir="auto"]')).filter(
+      (el) => !isInsideExcludedContainer(el, item),
+    ),
+  );
+  if (structural.length > 1) return { kind: "Degraded", reason: "ambiguousStructure" };
+  return { kind: "Ok", node: structural[0] ?? null };
 }
 
 export function inspectInstagramStructure(
   item: Element,
 ): ResolvedInstagramStructure | DegradedExtraction {
-  if (!isValidInstagramArticle(item)) {
-    return { kind: "Degraded", reason: "unsupportedMarkup" };
-  }
+  if (!isValidInstagramArticle(item)) return { kind: "Degraded", reason: "unsupportedMarkup" };
   if (item.querySelector("article") !== null) {
     return { kind: "Degraded", reason: "ambiguousStructure" };
   }
 
-  const headerAuthorHrefs = collectHeaderAuthorHrefs(item);
-  const mediaPresent = hasPostMedia(item);
-
-  const explicitCaptions = keepOutermost(
-    Array.from(item.querySelectorAll('[data-testid="post-caption"]')).filter(
-      (el) => el.closest("header") === null,
-    ),
-  );
-  if (explicitCaptions.length > 1) {
-    return { kind: "Degraded", reason: "ambiguousStructure" };
-  }
-  if (explicitCaptions.length === 1) {
-    return {
-      kind: "Resolved",
-      captionNode: explicitCaptions[0] ?? null,
-      headerAuthorHrefs,
-      hasMedia: mediaPresent,
-    };
-  }
-
-  const headingCaptions = Array.from(item.querySelectorAll("h1")).filter(
-    (el) => el.closest("header") === null,
-  );
-  if (headingCaptions.length > 1) {
-    return { kind: "Degraded", reason: "ambiguousStructure" };
-  }
-  if (headingCaptions.length === 1) {
-    return {
-      kind: "Resolved",
-      captionNode: headingCaptions[0] ?? null,
-      headerAuthorHrefs,
-      hasMedia: mediaPresent,
-    };
-  }
-
-  const structuralCaptions = keepOutermost(
-    Array.from(item.querySelectorAll('[dir="auto"]')).filter(
-      (el) => !isInsideExcludedContainer(el, item),
-    ),
-  );
-  if (structuralCaptions.length > 1) {
-    return { kind: "Degraded", reason: "ambiguousStructure" };
-  }
-  if (structuralCaptions.length === 1) {
-    return {
-      kind: "Resolved",
-      captionNode: structuralCaptions[0] ?? null,
-      headerAuthorHrefs,
-      hasMedia: mediaPresent,
-    };
-  }
-
-  if (!mediaPresent) {
+  const caption = resolveCaptionCandidate(item);
+  if (caption.kind === "Degraded") return caption;
+  if (caption.node === null && !hasPostMedia(item)) {
     return { kind: "Degraded", reason: "unsupportedMarkup" };
   }
   return {
     kind: "Resolved",
-    captionNode: null,
-    headerAuthorHrefs,
-    hasMedia: true,
+    captionNode: caption.node,
+    headerAuthorHrefs: collectHeaderAuthorHrefs(item),
   };
 }
 
@@ -285,34 +224,23 @@ export function extractInstagramText(
   bounds: ExtractionBounds,
 ): TextExtractionResult {
   const structure = inspectInstagramStructure(item);
-  if (structure.kind === "Degraded") {
-    return structure;
-  }
-  if (structure.captionNode === null) {
-    return { kind: "EmptyText" };
-  }
+  if (structure.kind === "Degraded") return structure;
+  if (structure.captionNode === null) return { kind: "EmptyText" };
 
   const accumulator = new BoundedTextAccumulator(bounds);
-  collectElementText(structure.captionNode, accumulator, (el) => {
-    if (el.matches(EXCLUDED_TEXT_DESCENDANT_SELECTOR)) {
-      return true;
-    }
-    return isAuthorProfileLink(el, structure.headerAuthorHrefs);
-  });
+  collectElementText(
+    structure.captionNode,
+    accumulator,
+    (el) =>
+      el.matches(EXCLUDED_TEXT_DESCENDANT_SELECTOR) ||
+      isAuthorProfileLink(el, structure.headerAuthorHrefs),
+  );
 
   const bounded = accumulator.finish();
-  if (bounded.charCount === 0) {
-    return { kind: "EmptyText" };
-  }
-  return { kind: "Extracted", ...bounded };
+  return bounded.charCount === 0 ? { kind: "EmptyText" } : { kind: "Extracted", ...bounded };
 }
 
 export function instagramPresentationAnchors(item: Element): PresentationAnchorsResult {
-  if (!isValidInstagramArticle(item)) {
-    return { kind: "Degraded", reason: "unsupportedMarkup" };
-  }
-  return {
-    kind: "Anchors",
-    anchors: { dimTarget: item, controlAnchor: item },
-  };
+  if (!isValidInstagramArticle(item)) return { kind: "Degraded", reason: "unsupportedMarkup" };
+  return { kind: "Anchors", anchors: { dimTarget: item, controlAnchor: item } };
 }

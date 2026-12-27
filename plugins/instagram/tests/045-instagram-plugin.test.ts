@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXTRACTION_BOUNDS, type PluginManifest } from "@unpolar/sites-contract";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createInstagramPlugin, instagramPlugin } from "../src/index.js";
 
@@ -126,7 +127,7 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
     }
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B3 bounds extracted captions to 1200 chars and 2400 UTF-8 bytes including multi-byte Unicode", () => {
+  it("@task-045 @REQ-SITE-CHOICE B3 bounds extracted captions to 1200 chars and 2400 UTF-8 bytes including multi-byte Unicode", async () => {
     const plugin = createInstagramPlugin();
     const doc = loadFixtureDocument("en-feed.html");
     const captionSpan = requireElement(doc, '#ig-standard-post span[dir="auto"]');
@@ -155,6 +156,40 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       expect(Buffer.byteLength(plResult.text, "utf8")).toBe(2400);
       expect(plResult.truncated).toBe(true);
     }
+
+    // Preserve interior ZWJ emoji sequences while trimming leading/trailing bidi and format marks.
+    captionSpan.textContent = "\u200E\u200B Caption 👨‍👩‍👧 text \u200F\u200B";
+    const zwjResult = plugin.extractText(
+      requireElement(doc, "#ig-standard-post"),
+      EXTRACTION_BOUNDS,
+    );
+    expect(zwjResult.kind).toBe("Extracted");
+    if (zwjResult.kind === "Extracted") {
+      expect(zwjResult.text).toBe("Caption 👨‍👩‍👧 text");
+      expect(zwjResult.utf8ByteCount).toBe(Buffer.byteLength(zwjResult.text, "utf8"));
+      expect(zwjResult.charCount).toBe(Array.from(zwjResult.text).length);
+    }
+
+    // PROP-01: arbitrary Unicode captions stay strictly within bounds with exact counts.
+    const postEl = requireElement(doc, "#ig-standard-post");
+    await fc.assert(
+      fc.property(
+        fc.string({ unit: "binary", maxLength: 2600 }),
+        fc.integer({ min: 1, max: 1200 }),
+        fc.integer({ min: 4, max: 2400 }),
+        (rawCaption, maxChars, maxUtf8Bytes) => {
+          captionSpan.textContent = rawCaption;
+          const res = plugin.extractText(postEl, { maxChars, maxUtf8Bytes });
+          if (res.kind === "Extracted") {
+            expect(res.charCount).toBeLessThanOrEqual(maxChars);
+            expect(res.utf8ByteCount).toBeLessThanOrEqual(maxUtf8Bytes);
+            expect(Array.from(res.text).length).toBe(res.charCount);
+            expect(Buffer.byteLength(res.text, "utf8")).toBe(res.utf8ByteCount);
+          }
+        },
+      ),
+      { numRuns: 75 },
+    );
   });
 
   it("@task-045 @REQ-SITE-CHOICE B4 separates EmptyText for captionless media or zero-width captions from Degraded structure", () => {
@@ -164,6 +199,12 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
     expect(
       plugin.extractText(requireElement(feedDoc, "#ig-photo-only"), EXTRACTION_BOUNDS),
     ).toEqual({ kind: "EmptyText" });
+    expect(
+      plugin.extractText(requireElement(feedDoc, "#ig-whitespace-only"), EXTRACTION_BOUNDS),
+    ).toEqual({ kind: "EmptyText" });
+
+    const bidiCaption = requireElement(feedDoc, '#ig-whitespace-only span[dir="auto"]');
+    bidiCaption.textContent = "\u200E\u200F \u061C\u180E";
     expect(
       plugin.extractText(requireElement(feedDoc, "#ig-whitespace-only"), EXTRACTION_BOUNDS),
     ).toEqual({ kind: "EmptyText" });
@@ -294,6 +335,42 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       expect(after.snapshot.extraction).toMatchObject({ kind: "Extracted", text: expandedText });
       expect(revealedItemIds.has(after.snapshot.itemId)).toBe(true);
     }
+
+    // Lazy-loaded image src/srcset hydration on a permalink-less sponsored card keeps the same EphemeralItemId.
+    const lazyDoc = loadFixtureDocument("en-feed.html");
+    const lazyCard = requireElement(lazyDoc, "#ig-sponsored-ephemeral");
+    lazyCard.removeAttribute("data-ad-id");
+    lazyCard.removeAttribute("id");
+    const lazyImg = requireElement(lazyDoc, "article:nth-of-type(4) img");
+    lazyImg.removeAttribute("data-media-id");
+    lazyImg.setAttribute("src", "");
+    const beforeLazy = plugin.snapshotItem(lazyCard, lazyDoc, EXTRACTION_BOUNDS);
+    expect(beforeLazy.kind).toBe("Snapshot");
+    if (beforeLazy.kind !== "Snapshot") return;
+    lazyImg.setAttribute("src", "https://media.example.invalid/lazy-loaded.jpg");
+    lazyImg.setAttribute("srcset", "https://media.example.invalid/lazy-loaded-2x.jpg 2x");
+    const afterLazy = plugin.snapshotItem(lazyCard, lazyDoc, EXTRACTION_BOUNDS);
+    expect(afterLazy.kind).toBe("Snapshot");
+    if (afterLazy.kind !== "Snapshot") return;
+    expect(afterLazy.snapshot.itemId).toBe(beforeLazy.snapshot.itemId);
+
+    // Virtualized unmount and remount of a permalink post preserves itemId so manual reveal persists.
+    const remountDoc = loadFixtureDocument("en-feed.html");
+    const mainEl = requireElement(remountDoc, "main");
+    const origPost = requireElement(remountDoc, "#ig-standard-post");
+    const origSnap = plugin.snapshotItem(origPost, remountDoc, EXTRACTION_BOUNDS);
+    expect(origSnap.kind).toBe("Snapshot");
+    if (origSnap.kind !== "Snapshot") return;
+    revealedItemIds.add(origSnap.snapshot.itemId);
+
+    const remountedPost = origPost.cloneNode(true) as Element;
+    origPost.remove();
+    mainEl.appendChild(remountedPost);
+    const remountSnap = plugin.snapshotItem(remountedPost, remountDoc, EXTRACTION_BOUNDS);
+    expect(remountSnap.kind).toBe("Snapshot");
+    if (remountSnap.kind !== "Snapshot") return;
+    expect(remountSnap.snapshot.itemId).toBe(origSnap.snapshot.itemId);
+    expect(revealedItemIds.has(remountSnap.snapshot.itemId)).toBe(true);
   });
 
   it("@task-045 @REQ-SITE-CHOICE B7 returns Idle on non-feed routes, profile grids, and login walls while supporting Home and permalinks", () => {
