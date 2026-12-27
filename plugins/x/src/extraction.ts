@@ -75,18 +75,14 @@ const EXCLUDED_TEXT_DESCENDANT_SELECTOR = [
 
 function normalizePathname(pathname: string): string {
   const lower = pathname.toLowerCase();
-  if (lower.length > 1 && lower.endsWith("/")) {
-    return lower.slice(0, -1);
-  }
-  return lower;
+  return lower.length > 1 && lower.endsWith("/") ? lower.slice(0, -1) : lower;
 }
 
 function isLoggedOutWall(document: Document): boolean {
-  const hasTimelineTweets = document.querySelector('article[data-testid="tweet"]') !== null;
-  if (hasTimelineTweets) {
+  if (document.querySelector('article[data-testid="tweet"]') !== null) {
     return false;
   }
-  const hasLoginControl =
+  return (
     document.querySelector(
       [
         '[data-testid="LoginForm_Login_Button"]',
@@ -95,33 +91,25 @@ function isLoggedOutWall(document: Document): boolean {
         '[data-testid="signupButton"]',
         'input[autocomplete="username"]',
       ].join(", "),
-    ) !== null;
-  return hasLoginControl;
+    ) !== null
+  );
 }
 
 export function matchesXPage(url: URL, document: Document): PageMatchResult {
-  if (url.protocol !== "https:") {
-    return { kind: "Unsupported" };
-  }
-  if (!X_SUPPORTED_HOSTS.has(url.hostname.toLowerCase())) {
+  if (url.protocol !== "https:" || !X_SUPPORTED_HOSTS.has(url.hostname.toLowerCase())) {
     return { kind: "Unsupported" };
   }
   const pathname = normalizePathname(url.pathname);
-  if (IDLE_EXACT_PATHS.has(pathname) || IDLE_PREFIXES.some((p) => pathname.startsWith(p))) {
+  if (
+    IDLE_EXACT_PATHS.has(pathname) ||
+    IDLE_PREFIXES.some((p) => pathname.startsWith(p)) ||
+    isLoggedOutWall(document)
+  ) {
     return { kind: "Idle" };
   }
-  if (isLoggedOutWall(document)) {
-    return { kind: "Idle" };
-  }
-  if (pathname === "/" || pathname === "/home") {
-    return { kind: "Supported", view: "home" };
-  }
-  if (STATUS_PATH_RE.test(pathname)) {
-    return { kind: "Supported", view: "status" };
-  }
-  if (pathname === "/search") {
-    return { kind: "Supported", view: "search" };
-  }
+  if (pathname === "/" || pathname === "/home") return { kind: "Supported", view: "home" };
+  if (STATUS_PATH_RE.test(pathname)) return { kind: "Supported", view: "status" };
+  if (pathname === "/search") return { kind: "Supported", view: "search" };
   return { kind: "Supported", view: "timeline" };
 }
 
@@ -132,9 +120,7 @@ export function isNestedInside(element: Element, ancestor: Element | null): bool
 function hasOuterTweetAncestor(element: Element, stopAt: Element | null): boolean {
   let parent = element.parentElement;
   while (parent !== null && parent !== stopAt) {
-    if (parent.matches('article[data-testid="tweet"]')) {
-      return true;
-    }
+    if (parent.matches('article[data-testid="tweet"]')) return true;
     parent = parent.parentElement;
   }
   return false;
@@ -145,52 +131,43 @@ export function discoverXItems(root: ParentNode, document: Document): Discovered
   if (root === document) {
     const primary =
       document.querySelector('[data-testid="primaryColumn"]') ?? document.querySelector("main");
-    if (primary === null) {
-      return { kind: "Degraded", reason: "missingFeedRoot" };
-    }
+    if (primary === null) return { kind: "Degraded", reason: "missingFeedRoot" };
     searchRoot = primary;
   }
 
-  const candidates = Array.from(searchRoot.querySelectorAll('article[data-testid="tweet"]'));
-  const items = candidates.filter(
+  const items = Array.from(searchRoot.querySelectorAll('article[data-testid="tweet"]')).filter(
     (el) =>
       el.closest('[data-testid="sidebarColumn"], aside') === null &&
       !hasOuterTweetAncestor(el, null),
   );
-  if (items.length === 0) {
-    return { kind: "Degraded", reason: "missingItemContainers" };
-  }
-  return { kind: "Items", items };
+  return items.length === 0
+    ? { kind: "Degraded", reason: "missingItemContainers" }
+    : { kind: "Items", items };
 }
 
 export function isValidXTweetContainer(item: Element): boolean {
   return item.matches('article[data-testid="tweet"]');
 }
 
-export function findXQuoteContainers(item: Element): readonly Element[] {
+function findXQuoteContainers(item: Element): readonly Element[] {
   const explicit = Array.from(item.querySelectorAll('[data-testid="quoteTweet"]'));
-  const roleLinks = Array.from(item.querySelectorAll('div[role="link"]')).filter((el) => {
-    if (explicit.some((q) => isNestedInside(el, q))) {
-      return false;
-    }
-    return (
-      el.querySelector('[data-testid="tweetText"], [data-testid="tweetPhoto"], video') !== null
-    );
-  });
-
+  const roleLinks = Array.from(item.querySelectorAll('div[role="link"]')).filter(
+    (el) =>
+      !explicit.some((q) => isNestedInside(el, q)) &&
+      el.querySelector('[data-testid="tweetText"], [data-testid="tweetPhoto"], video') !== null,
+  );
   const combined = [...explicit, ...roleLinks];
   return combined.filter((el) => !combined.some((other) => other !== el && other.contains(el)));
 }
 
-function isWithinQuoteOrNestedTweet(
-  el: Element,
+function queryOuterNodes(
   item: Element,
+  selector: string,
   quoteContainer: Element | null,
-): boolean {
-  if (isNestedInside(el, quoteContainer)) {
-    return true;
-  }
-  return hasOuterTweetAncestor(el, item);
+): readonly Element[] {
+  return Array.from(item.querySelectorAll(selector)).filter(
+    (el) => !isNestedInside(el, quoteContainer) && !hasOuterTweetAncestor(el, item),
+  );
 }
 
 interface ResolvedXStructure {
@@ -200,70 +177,56 @@ interface ResolvedXStructure {
   readonly quoteText: Element | null;
   readonly cardDetails: readonly Element[];
   readonly pollOptions: readonly Element[];
-  readonly hasMedia: boolean;
+}
+
+function resolveQuoteContainer(
+  item: Element,
+): { readonly kind: "Ok"; readonly container: Element | null } | DegradedExtraction {
+  const quoteContainers = findXQuoteContainers(item);
+  if (quoteContainers.length > 1) return { kind: "Degraded", reason: "ambiguousStructure" };
+  const container = quoteContainers[0] ?? null;
+  const hasUnexpectedNested = Array.from(
+    item.querySelectorAll('article[data-testid="tweet"]'),
+  ).some((nested) => !isNestedInside(nested, container));
+  return hasUnexpectedNested
+    ? { kind: "Degraded", reason: "ambiguousStructure" }
+    : { kind: "Ok", container };
 }
 
 export function inspectXStructure(item: Element): ResolvedXStructure | DegradedExtraction {
-  if (!isValidXTweetContainer(item)) {
-    return { kind: "Degraded", reason: "unsupportedMarkup" };
-  }
+  if (!isValidXTweetContainer(item)) return { kind: "Degraded", reason: "unsupportedMarkup" };
+  const quote = resolveQuoteContainer(item);
+  if (quote.kind === "Degraded") return quote;
 
-  const quoteContainers = findXQuoteContainers(item);
-  if (quoteContainers.length > 1) {
-    return { kind: "Degraded", reason: "ambiguousStructure" };
-  }
-  const quoteContainer = quoteContainers[0] ?? null;
-
-  const hasUnexpectedNestedArticles = Array.from(
-    item.querySelectorAll('article[data-testid="tweet"]'),
-  ).some((nested) => !isNestedInside(nested, quoteContainer));
-  if (hasUnexpectedNestedArticles) {
-    return { kind: "Degraded", reason: "ambiguousStructure" };
-  }
-
-  const outerTexts = Array.from(item.querySelectorAll('[data-testid="tweetText"]')).filter(
-    (el) => !isWithinQuoteOrNestedTweet(el, item, quoteContainer),
-  );
-  if (outerTexts.length > 1) {
-    return { kind: "Degraded", reason: "ambiguousStructure" };
-  }
-
+  const outerTexts = queryOuterNodes(item, '[data-testid="tweetText"]', quote.container);
   const quoteTexts =
-    quoteContainer === null
+    quote.container === null
       ? []
-      : Array.from(quoteContainer.querySelectorAll('[data-testid="tweetText"]'));
-  if (quoteTexts.length > 1) {
+      : Array.from(quote.container.querySelectorAll('[data-testid="tweetText"]'));
+  if (outerTexts.length > 1 || quoteTexts.length > 1) {
     return { kind: "Degraded", reason: "ambiguousStructure" };
   }
 
-  const cardDetails = Array.from(item.querySelectorAll(CARD_DETAIL_SELECTORS)).filter(
-    (el) => !isWithinQuoteOrNestedTweet(el, item, quoteContainer),
-  );
-  const pollOptions = Array.from(item.querySelectorAll(POLL_OPTION_SELECTORS)).filter(
-    (el) => !isWithinQuoteOrNestedTweet(el, item, quoteContainer),
-  );
-  const hasMedia = item.querySelector(MEDIA_SELECTORS) !== null;
-
+  const cardDetails = queryOuterNodes(item, CARD_DETAIL_SELECTORS, quote.container);
+  const pollOptions = queryOuterNodes(item, POLL_OPTION_SELECTORS, quote.container);
   const outerText = outerTexts[0] ?? null;
   const quoteText = quoteTexts[0] ?? null;
   if (
     outerText === null &&
-    quoteContainer === null &&
+    quote.container === null &&
     cardDetails.length === 0 &&
     pollOptions.length === 0 &&
-    !hasMedia
+    item.querySelector(MEDIA_SELECTORS) === null
   ) {
     return { kind: "Degraded", reason: "unsupportedMarkup" };
   }
-
   return {
     kind: "Resolved",
     outerText,
-    quoteContainer,
+    quoteContainer: quote.container,
     quoteText,
     cardDetails,
     pollOptions,
-    hasMedia,
   };
 }
 
@@ -278,37 +241,21 @@ function appendSection(
 
 export function extractXText(item: Element, bounds: ExtractionBounds): TextExtractionResult {
   const structure = inspectXStructure(item);
-  if (structure.kind === "Degraded") {
-    return structure;
-  }
+  if (structure.kind === "Degraded") return structure;
 
   const accumulator = new BoundedTextAccumulator(bounds);
-  if (structure.outerText !== null) {
+  if (structure.outerText !== null)
     appendSection(structure.outerText, accumulator, SECTION_SEPARATOR);
-  }
-  for (const detail of structure.cardDetails) {
-    appendSection(detail, accumulator, SECTION_SEPARATOR);
-  }
-  for (const option of structure.pollOptions) {
-    appendSection(option, accumulator, SECTION_SEPARATOR);
-  }
-  if (structure.quoteText !== null) {
+  for (const detail of structure.cardDetails) appendSection(detail, accumulator, SECTION_SEPARATOR);
+  for (const option of structure.pollOptions) appendSection(option, accumulator, SECTION_SEPARATOR);
+  if (structure.quoteText !== null)
     appendSection(structure.quoteText, accumulator, QUOTE_SEPARATOR);
-  }
 
   const bounded = accumulator.finish();
-  if (bounded.charCount === 0) {
-    return { kind: "EmptyText" };
-  }
-  return { kind: "Extracted", ...bounded };
+  return bounded.charCount === 0 ? { kind: "EmptyText" } : { kind: "Extracted", ...bounded };
 }
 
 export function xPresentationAnchors(item: Element): PresentationAnchorsResult {
-  if (!isValidXTweetContainer(item)) {
-    return { kind: "Degraded", reason: "unsupportedMarkup" };
-  }
-  return {
-    kind: "Anchors",
-    anchors: { dimTarget: item, controlAnchor: item },
-  };
+  if (!isValidXTweetContainer(item)) return { kind: "Degraded", reason: "unsupportedMarkup" };
+  return { kind: "Anchors", anchors: { dimTarget: item, controlAnchor: item } };
 }

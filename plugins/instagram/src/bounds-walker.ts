@@ -6,14 +6,8 @@ import {
 
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
-const ZERO_WIDTH_CODE_POINTS = new Set([
-  0x00ad, // soft hyphen
-  0x200b, // zero-width space
-  0x200c, // zero-width non-joiner
-  0x200d, // zero-width joiner
-  0x2060, // word joiner
-  0xfeff, // zero-width no-break space / BOM
-]);
+const INVISIBLE_FORMAT_RE = /[\p{Cf}\u180E]/u;
+const WHITESPACE_RE = /\s/;
 
 function utf8ByteLength(codePoint: number): number {
   if (codePoint <= 0x7f) return 1;
@@ -22,12 +16,12 @@ function utf8ByteLength(codePoint: number): number {
   return 4;
 }
 
-function isUnicodeWhitespace(symbol: string): boolean {
-  return /\s/.test(symbol);
-}
-
 function isElementNode(node: Node): node is Element {
   return node.nodeType === ELEMENT_NODE && "tagName" in node;
+}
+
+function isInvisibleFormat(symbol: string): boolean {
+  return INVISIBLE_FORMAT_RE.test(symbol);
 }
 
 export class BoundedTextAccumulator {
@@ -36,7 +30,11 @@ export class BoundedTextAccumulator {
   private charCount = 0;
   private utf8ByteCount = 0;
   private truncated = false;
-  private pendingSeparator = "";
+  private pendingChunks: string[] = [];
+  private pendingChars = 0;
+  private pendingBytes = 0;
+  private pendingIsSpace = false;
+  private pendingHasNewline = false;
   private segmentHasContent = false;
 
   public constructor(bounds: ExtractionBounds) {
@@ -50,38 +48,39 @@ export class BoundedTextAccumulator {
 
   public appendText(raw: string): void {
     let sawContentInNode = false;
-    let sawNewlineAfterContent = false;
-    let sawWhitespaceAfterContent = false;
+    let pendingNodeWhitespace = false;
+    let pendingNodeNewline = false;
 
     for (const symbol of raw) {
-      if (this.truncated) {
-        return;
-      }
+      if (this.truncated) return;
       const codePoint = symbol.codePointAt(0);
-      if (codePoint === undefined || ZERO_WIDTH_CODE_POINTS.has(codePoint)) {
-        continue;
-      }
-      if (isUnicodeWhitespace(symbol)) {
+      if (codePoint === undefined) continue;
+
+      if (WHITESPACE_RE.test(symbol)) {
         if (!sawContentInNode) {
           this.recordWhitespace(false);
         } else {
-          sawWhitespaceAfterContent = true;
-          if (symbol === "\n" || symbol === "\r") {
-            sawNewlineAfterContent = true;
-          }
+          pendingNodeWhitespace = true;
+          if (symbol === "\n" || symbol === "\r") pendingNodeNewline = true;
         }
         continue;
       }
-      if (sawWhitespaceAfterContent) {
-        this.recordWhitespace(sawNewlineAfterContent);
-        sawWhitespaceAfterContent = false;
-        sawNewlineAfterContent = false;
+      if (isInvisibleFormat(symbol)) {
+        if (!pendingNodeWhitespace && this.segmentHasContent) {
+          this.appendPendingFormat(symbol, utf8ByteLength(codePoint));
+        }
+        continue;
+      }
+      if (pendingNodeWhitespace) {
+        this.recordWhitespace(pendingNodeNewline);
+        pendingNodeWhitespace = false;
+        pendingNodeNewline = false;
       }
       this.appendVisibleSymbol(symbol, utf8ByteLength(codePoint));
       sawContentInNode = true;
     }
 
-    if (sawWhitespaceAfterContent && !this.truncated) {
+    if (pendingNodeWhitespace && !this.truncated) {
       this.recordWhitespace(false);
     }
   }
@@ -101,33 +100,52 @@ export class BoundedTextAccumulator {
     };
   }
 
+  private clearPending(): void {
+    this.pendingChunks = [];
+    this.pendingChars = 0;
+    this.pendingBytes = 0;
+    this.pendingIsSpace = false;
+    this.pendingHasNewline = false;
+  }
+
+  private setPendingSpace(value: " " | "\n"): void {
+    this.pendingChunks = [value];
+    this.pendingChars = 1;
+    this.pendingBytes = 1;
+    this.pendingIsSpace = true;
+    this.pendingHasNewline = value === "\n";
+  }
+
+  private appendPendingFormat(symbol: string, bytes: number): void {
+    if (this.pendingIsSpace) return;
+    this.pendingChunks.push(symbol);
+    this.pendingChars += 1;
+    this.pendingBytes += bytes;
+  }
+
   private recordWhitespace(isNewline: boolean): void {
-    if (!this.segmentHasContent) {
-      return;
-    }
+    if (!this.segmentHasContent) return;
     if (isNewline) {
-      this.pendingSeparator = "\n";
-    } else if (this.pendingSeparator === "") {
-      this.pendingSeparator = " ";
+      this.setPendingSpace("\n");
+    } else if (!this.pendingHasNewline) {
+      this.setPendingSpace(" ");
     }
   }
 
   private appendVisibleSymbol(symbol: string, symbolBytes: number): void {
-    const sep = this.pendingSeparator;
-    // Internal separators (" ", "\n") are ASCII-only, so char count equals UTF-8 byte length.
-    const nextChars = this.charCount + sep.length + 1;
-    const nextBytes = this.utf8ByteCount + sep.length + symbolBytes;
+    const nextChars = this.charCount + this.pendingChars + 1;
+    const nextBytes = this.utf8ByteCount + this.pendingBytes + symbolBytes;
     if (nextChars > this.bounds.maxChars || nextBytes > this.bounds.maxUtf8Bytes) {
       this.truncated = true;
       return;
     }
-    if (sep.length > 0) {
-      this.chunks.push(sep);
+    if (this.pendingChunks.length > 0) {
+      this.chunks.push(...this.pendingChunks);
     }
     this.chunks.push(symbol);
     this.charCount = nextChars;
     this.utf8ByteCount = nextBytes;
-    this.pendingSeparator = "";
+    this.clearPending();
     this.segmentHasContent = true;
   }
 }
@@ -138,19 +156,14 @@ export function collectElementText(
   shouldSkipElement: (element: Element) => boolean,
 ): void {
   const stack: Node[] = Array.from(root.childNodes).reverse();
-
   while (stack.length > 0 && !accumulator.isFull) {
     const node = stack.pop();
-    if (node === undefined) {
-      continue;
-    }
+    if (node === undefined) continue;
     if (node.nodeType === TEXT_NODE) {
       accumulator.appendText(node.nodeValue ?? "");
       continue;
     }
-    if (!isElementNode(node)) {
-      continue;
-    }
+    if (!isElementNode(node)) continue;
     const tag = node.tagName.toUpperCase();
     if (tag === "BR") {
       accumulator.appendLineBreak();
@@ -158,14 +171,11 @@ export function collectElementText(
     }
     if (tag === "IMG") {
       const alt = node.getAttribute("alt");
-      if (alt !== null && alt.length > 0) {
-        accumulator.appendText(alt);
-      }
+      if (alt !== null && alt.length > 0) accumulator.appendText(alt);
       continue;
     }
-    if (shouldSkipElement(node)) {
-      continue;
+    if (!shouldSkipElement(node)) {
+      stack.push(...Array.from(node.childNodes).reverse());
     }
-    stack.push(...Array.from(node.childNodes).reverse());
   }
 }

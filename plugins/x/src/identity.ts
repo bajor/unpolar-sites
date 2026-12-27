@@ -10,18 +10,30 @@ import { extractXText, inspectXStructure, isNestedInside } from "./extraction.js
 
 const STATUS_HREF_RE = /\/status\/(\d+)/;
 
-interface TrackedElementState {
+interface CanonicalSlot {
   readonly itemId: string;
-  readonly ephemeral: boolean;
-  readonly bindingKey: string;
+  readonly canonicalKey: string;
+  elementRef: WeakRef<Element> | null;
   revision: number;
   lastText: string;
 }
 
+interface EphemeralBinding {
+  readonly itemId: string;
+  readonly cardId: string;
+  mediaUrl: string;
+  revision: number;
+  lastText: string;
+}
+
+type TrackedBinding =
+  | { readonly kind: "Canonical"; readonly slot: CanonicalSlot }
+  | { readonly kind: "Ephemeral"; readonly state: EphemeralBinding };
+
 interface SessionState {
   readonly sessionId: number;
-  readonly elements: WeakMap<Element, TrackedElementState>;
-  readonly occurrences: Map<string, number>;
+  readonly bindings: WeakMap<Element, TrackedBinding>;
+  readonly canonicalSlots: Map<string, CanonicalSlot[]>;
   ephemeralSeq: number;
 }
 
@@ -32,39 +44,37 @@ function extractOuterStatusId(item: Element, quoteContainer: Element | null): st
   const timeLink = links.find((link) => link.querySelector("time") !== null);
   const candidates = timeLink !== undefined ? [timeLink, ...links] : links;
   for (const link of candidates) {
-    const href = link.getAttribute("href") ?? "";
-    const match = STATUS_HREF_RE.exec(href);
-    if (match?.[1] !== undefined) {
-      return match[1];
-    }
+    const match = STATUS_HREF_RE.exec(link.getAttribute("href") ?? "");
+    if (match?.[1] !== undefined) return match[1];
   }
   return null;
 }
 
-function computeStructuralSignature(item: Element, quoteContainer: Element | null): string {
-  const parts: string[] = [];
+function isRealMediaUrl(url: string): boolean {
+  return url.startsWith("https://") || url.startsWith("http://");
+}
+
+function inspectEphemeralCardKey(
+  item: Element,
+  quoteContainer: Element | null,
+): { readonly cardId: string; readonly mediaUrl: string } {
+  const idParts: string[] = [];
   const adId = item.getAttribute("data-ad-id") ?? item.getAttribute("id") ?? "";
-  if (adId.length > 0) {
-    parts.push(`id:${adId}`);
-  }
-  const userLink = item.querySelector('[data-testid="User-Name"] a[href]');
-  if (userLink !== null && !isNestedInside(userLink, quoteContainer)) {
-    parts.push(`u:${userLink.getAttribute("href") ?? ""}`);
-  }
-  const mediaNodes = item.querySelectorAll("img[src], video[src], video[poster]");
+  if (adId.length > 0) idParts.push(`id:${adId}`);
+
+  const mediaUrls: string[] = [];
+  const mediaNodes = item.querySelectorAll("img, video");
   for (const media of mediaNodes) {
-    if (isNestedInside(media, quoteContainer)) {
+    if (isNestedInside(media, quoteContainer)) continue;
+    if (media.closest('[data-testid="tweetText"], [data-testid="Tweet-User-Avatar"]') !== null) {
       continue;
     }
-    if (media.closest('[data-testid="Tweet-User-Avatar"]') !== null) {
-      continue;
-    }
+    const mediaId = media.getAttribute("data-media-id") ?? "";
+    if (mediaId.length > 0) idParts.push(`mid:${mediaId}`);
     const src = media.getAttribute("src") ?? media.getAttribute("poster") ?? "";
-    if (src.length > 0) {
-      parts.push(`m:${src}`);
-    }
+    if (isRealMediaUrl(src)) mediaUrls.push(src);
   }
-  return parts.join("|");
+  return { cardId: idParts.join("|"), mediaUrl: mediaUrls.join("|") };
 }
 
 function isDefaultBounds(bounds: ExtractionBounds): boolean {
@@ -74,39 +84,56 @@ function isDefaultBounds(bounds: ExtractionBounds): boolean {
   );
 }
 
+function updateRevision(target: { revision: number; lastText: string }, textPayload: string): void {
+  if (target.lastText !== textPayload) {
+    target.revision += 1;
+    target.lastText = textPayload;
+  }
+}
+
+function detachPreviousCanonical(session: SessionState, item: Element): void {
+  const prior = session.bindings.get(item);
+  if (prior?.kind === "Canonical" && prior.slot.elementRef?.deref() === item) {
+    prior.slot.elementRef = null;
+  }
+}
+
+function isSlotAvailable(slot: CanonicalSlot, session: SessionState): boolean {
+  const holder = slot.elementRef?.deref();
+  if (holder === undefined || !holder.isConnected) return true;
+  const binding = session.bindings.get(holder);
+  return binding?.kind !== "Canonical" || binding.slot !== slot;
+}
+
 export class XIdentityTracker {
   private readonly sessions = new WeakMap<Document, SessionState>();
   private nextSessionId = 1;
 
   public identify(item: Element, document: Document): ItemIdentityResult {
     const resolved = this.resolveTracked(item, document);
-    if (resolved.kind === "Degraded") {
-      return resolved;
-    }
+    if (resolved.kind === "Degraded") return resolved;
     return {
       kind: "Identity",
       identity: {
-        itemId: resolved.state.itemId,
-        contentRevision: `r${String(resolved.state.revision)}`,
-        ephemeral: resolved.state.ephemeral,
+        itemId: resolved.itemId,
+        contentRevision: `r${String(resolved.revision)}`,
+        ephemeral: resolved.ephemeral,
       },
     };
   }
 
   public snapshot(item: Element, document: Document, bounds: ExtractionBounds): ItemSnapshotResult {
     const resolved = this.resolveTracked(item, document);
-    if (resolved.kind === "Degraded") {
-      return resolved;
-    }
+    if (resolved.kind === "Degraded") return resolved;
     const extraction = isDefaultBounds(bounds)
       ? resolved.canonicalExtraction
       : extractXText(item, bounds);
     return {
       kind: "Snapshot",
       snapshot: {
-        itemId: resolved.state.itemId,
-        contentRevision: `r${String(resolved.state.revision)}`,
-        ephemeral: resolved.state.ephemeral,
+        itemId: resolved.itemId,
+        contentRevision: `r${String(resolved.revision)}`,
+        ephemeral: resolved.ephemeral,
         extraction,
       },
     };
@@ -114,17 +141,87 @@ export class XIdentityTracker {
 
   private getSession(document: Document): SessionState {
     const existing = this.sessions.get(document);
-    if (existing !== undefined) {
-      return existing;
-    }
+    if (existing !== undefined) return existing;
     const created: SessionState = {
       sessionId: this.nextSessionId,
-      elements: new WeakMap(),
-      occurrences: new Map(),
+      bindings: new WeakMap(),
+      canonicalSlots: new Map(),
       ephemeralSeq: 0,
     };
     this.nextSessionId += 1;
     this.sessions.set(document, created);
+    return created;
+  }
+
+  private bindCanonical(
+    session: SessionState,
+    item: Element,
+    statusId: string,
+    textPayload: string,
+  ): CanonicalSlot {
+    const existing = session.bindings.get(item);
+    if (existing?.kind === "Canonical" && existing.slot.canonicalKey === statusId) {
+      updateRevision(existing.slot, textPayload);
+      return existing.slot;
+    }
+    detachPreviousCanonical(session, item);
+
+    const slots = session.canonicalSlots.get(statusId) ?? [];
+    const reusable = slots.find((slot) => isSlotAvailable(slot, session));
+    if (reusable !== undefined) {
+      reusable.elementRef = new WeakRef(item);
+      updateRevision(reusable, textPayload);
+      session.bindings.set(item, { kind: "Canonical", slot: reusable });
+      return reusable;
+    }
+
+    const created: CanonicalSlot = {
+      itemId: `x:s${String(session.sessionId)}:status:${statusId}:${String(slots.length + 1)}`,
+      canonicalKey: statusId,
+      elementRef: new WeakRef(item),
+      revision: 1,
+      lastText: textPayload,
+    };
+    slots.push(created);
+    session.canonicalSlots.set(statusId, slots);
+    session.bindings.set(item, { kind: "Canonical", slot: created });
+    return created;
+  }
+
+  private bindEphemeral(
+    session: SessionState,
+    item: Element,
+    quoteContainer: Element | null,
+    textPayload: string,
+  ): EphemeralBinding {
+    const key = inspectEphemeralCardKey(item, quoteContainer);
+    const existing = session.bindings.get(item);
+    if (existing?.kind === "Ephemeral") {
+      const sameCardId = existing.state.cardId === key.cardId;
+      const mediaSwapped =
+        key.cardId.length === 0 &&
+        existing.state.mediaUrl.length > 0 &&
+        key.mediaUrl.length > 0 &&
+        existing.state.mediaUrl !== key.mediaUrl;
+      if (sameCardId && !mediaSwapped) {
+        if (existing.state.mediaUrl.length === 0 && key.mediaUrl.length > 0) {
+          existing.state.mediaUrl = key.mediaUrl;
+        }
+        updateRevision(existing.state, textPayload);
+        return existing.state;
+      }
+    }
+    detachPreviousCanonical(session, item);
+
+    session.ephemeralSeq += 1;
+    const created: EphemeralBinding = {
+      itemId: `x:s${String(session.sessionId)}:ephemeral:${String(session.ephemeralSeq)}`,
+      cardId: key.cardId,
+      mediaUrl: key.mediaUrl,
+      revision: 1,
+      lastText: textPayload,
+    };
+    session.bindings.set(item, { kind: "Ephemeral", state: created });
     return created;
   }
 
@@ -134,56 +231,37 @@ export class XIdentityTracker {
   ):
     | {
         readonly kind: "Tracked";
-        readonly state: TrackedElementState;
+        readonly itemId: string;
+        readonly revision: number;
+        readonly ephemeral: boolean;
         readonly canonicalExtraction: TextExtractionResult;
       }
     | DegradedExtraction {
     const structure = inspectXStructure(item);
-    if (structure.kind === "Degraded") {
-      return structure;
-    }
+    if (structure.kind === "Degraded") return structure;
     const canonicalExtraction = extractXText(item, EXTRACTION_BOUNDS);
-    if (canonicalExtraction.kind === "Degraded") {
-      return canonicalExtraction;
-    }
+    if (canonicalExtraction.kind === "Degraded") return canonicalExtraction;
 
     const session = this.getSession(document);
-    const statusId = extractOuterStatusId(item, structure.quoteContainer);
-    const ephemeral = statusId === null;
-    const bindingKey =
-      statusId !== null
-        ? `status:${statusId}`
-        : `ephemeral:${computeStructuralSignature(item, structure.quoteContainer)}`;
     const textPayload = canonicalExtraction.kind === "Extracted" ? canonicalExtraction.text : "";
-
-    const existing = session.elements.get(item);
-    if (existing !== undefined && existing.bindingKey === bindingKey) {
-      if (existing.lastText !== textPayload) {
-        existing.revision += 1;
-        existing.lastText = textPayload;
-      }
-      return { kind: "Tracked", state: existing, canonicalExtraction };
-    }
-
-    const itemId = this.allocateItemId(session, statusId);
-    const created: TrackedElementState = {
-      itemId,
-      ephemeral,
-      bindingKey,
-      revision: 1,
-      lastText: textPayload,
-    };
-    session.elements.set(item, created);
-    return { kind: "Tracked", state: created, canonicalExtraction };
-  }
-
-  private allocateItemId(session: SessionState, statusId: string | null): string {
+    const statusId = extractOuterStatusId(item, structure.quoteContainer);
     if (statusId !== null) {
-      const nextOccurrence = (session.occurrences.get(statusId) ?? 0) + 1;
-      session.occurrences.set(statusId, nextOccurrence);
-      return `x:s${String(session.sessionId)}:status:${statusId}:${String(nextOccurrence)}`;
+      const slot = this.bindCanonical(session, item, statusId, textPayload);
+      return {
+        kind: "Tracked",
+        itemId: slot.itemId,
+        revision: slot.revision,
+        ephemeral: false,
+        canonicalExtraction,
+      };
     }
-    session.ephemeralSeq += 1;
-    return `x:s${String(session.sessionId)}:ephemeral:${String(session.ephemeralSeq)}`;
+    const state = this.bindEphemeral(session, item, structure.quoteContainer, textPayload);
+    return {
+      kind: "Tracked",
+      itemId: state.itemId,
+      revision: state.revision,
+      ephemeral: true,
+      canonicalExtraction,
+    };
   }
 }

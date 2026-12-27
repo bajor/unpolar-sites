@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXTRACTION_BOUNDS, type PluginManifest } from "@unpolar/sites-contract";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createXPlugin, xPlugin } from "../src/index.js";
 
@@ -135,7 +136,7 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     });
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B3 bounds extracted text to 1200 chars and 2400 UTF-8 bytes including multi-byte Unicode", () => {
+  it("@task-045 @REQ-SITE-CHOICE B3 bounds extracted text to 1200 chars and 2400 UTF-8 bytes including multi-byte Unicode", async () => {
     const plugin = createXPlugin();
     const doc = loadFixtureDocument("en-feed.html");
     const tweetText = requireElement(doc, '#tweet-standard [data-testid="tweetText"]');
@@ -164,6 +165,47 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
       expect(Buffer.byteLength(emojiResult.text, "utf8")).toBe(2400);
       expect(emojiResult.truncated).toBe(true);
     }
+
+    // Preserve interior ZWJ sequences while trimming leading/trailing bidi and zero-width format chars.
+    tweetText.textContent = "\u200E\u200B Family 👨‍👩‍👧 test \u200F\u200B";
+    const zwjResult = plugin.extractText(requireElement(doc, "#tweet-standard"), EXTRACTION_BOUNDS);
+    expect(zwjResult.kind).toBe("Extracted");
+    if (zwjResult.kind === "Extracted") {
+      expect(zwjResult.text).toBe("Family 👨‍👩‍👧 test");
+      expect(zwjResult.utf8ByteCount).toBe(Buffer.byteLength(zwjResult.text, "utf8"));
+      expect(zwjResult.charCount).toBe(Array.from(zwjResult.text).length);
+    }
+
+    // PROP-01: arbitrary Unicode and Quote Tweet combinations stay strictly within bounds with no dangling separator.
+    const quoteDoc = loadFixtureDocument("en-feed.html");
+    const quoteEl = requireElement(quoteDoc, "#tweet-quote");
+    const quoteSlots = quoteEl.querySelectorAll('[data-testid="tweetText"]');
+    const outerSlot = quoteSlots[0];
+    const innerSlot = quoteSlots[1];
+    if (outerSlot === undefined || innerSlot === undefined) {
+      throw new Error("Missing quote tweet slots");
+    }
+    await fc.assert(
+      fc.property(
+        fc.string({ unit: "binary", maxLength: 1600 }),
+        fc.string({ unit: "binary", maxLength: 1600 }),
+        fc.integer({ min: 8, max: 1200 }),
+        fc.integer({ min: 16, max: 2400 }),
+        (outerRaw, innerRaw, maxChars, maxUtf8Bytes) => {
+          outerSlot.textContent = outerRaw;
+          innerSlot.textContent = innerRaw;
+          const res = plugin.extractText(quoteEl, { maxChars, maxUtf8Bytes });
+          if (res.kind === "Extracted") {
+            expect(res.charCount).toBeLessThanOrEqual(maxChars);
+            expect(res.utf8ByteCount).toBeLessThanOrEqual(maxUtf8Bytes);
+            expect(Array.from(res.text).length).toBe(res.charCount);
+            expect(Buffer.byteLength(res.text, "utf8")).toBe(res.utf8ByteCount);
+            expect(res.text.endsWith("\n---\n")).toBe(false);
+          }
+        },
+      ),
+      { numRuns: 75 },
+    );
   });
 
   it("@task-045 @REQ-SITE-CHOICE B4 separates EmptyText for media or zero-width posts from Degraded for missing or ambiguous structure", () => {
@@ -173,6 +215,12 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     expect(
       plugin.extractText(requireElement(feedDoc, "#tweet-media-only"), EXTRACTION_BOUNDS),
     ).toEqual({ kind: "EmptyText" });
+    expect(
+      plugin.extractText(requireElement(feedDoc, "#tweet-whitespace-only"), EXTRACTION_BOUNDS),
+    ).toEqual({ kind: "EmptyText" });
+
+    const bidiSlot = requireElement(feedDoc, '#tweet-whitespace-only [data-testid="tweetText"]');
+    bidiSlot.textContent = "\u200E\u200F \u061C\u180E";
     expect(
       plugin.extractText(requireElement(feedDoc, "#tweet-whitespace-only"), EXTRACTION_BOUNDS),
     ).toEqual({ kind: "EmptyText" });
@@ -292,6 +340,24 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
       expect(after.snapshot.extraction).toMatchObject({ kind: "Extracted", text: expandedText });
       expect(revealedItemIds.has(after.snapshot.itemId)).toBe(true);
     }
+
+    // Virtualized unmount and remount of the same post preserves itemId so manual reveal persists.
+    const remountDoc = loadFixtureDocument("en-feed.html");
+    const column = requireElement(remountDoc, '[data-testid="primaryColumn"]');
+    const originalNode = requireElement(remountDoc, "#tweet-show-more");
+    const firstSnap = plugin.snapshotItem(originalNode, remountDoc, EXTRACTION_BOUNDS);
+    expect(firstSnap.kind).toBe("Snapshot");
+    if (firstSnap.kind !== "Snapshot") return;
+    revealedItemIds.add(firstSnap.snapshot.itemId);
+
+    const remountedNode = originalNode.cloneNode(true) as Element;
+    originalNode.remove();
+    column.appendChild(remountedNode);
+    const remountSnap = plugin.snapshotItem(remountedNode, remountDoc, EXTRACTION_BOUNDS);
+    expect(remountSnap.kind).toBe("Snapshot");
+    if (remountSnap.kind !== "Snapshot") return;
+    expect(remountSnap.snapshot.itemId).toBe(firstSnap.snapshot.itemId);
+    expect(revealedItemIds.has(remountSnap.snapshot.itemId)).toBe(true);
   });
 
   it("@task-045 @REQ-SITE-CHOICE B7 returns Idle on non-feed routes and logged-out walls and Supported across alias hosts", () => {

@@ -1,7 +1,7 @@
 # unpolar-sites
 
 Versioned `SitePlugin` contract (`@unpolar/sites-contract`) and bundled R1 site
-plugins (`plugins/x` and `plugins/instagram` added in later delivery cards) for
+plugins (`plugins/x` and `plugins/instagram`) for
 DOM item discovery, bounded text extraction, identity/revision, virtualized
 snapshots, and presentation anchors.
 
@@ -12,7 +12,13 @@ repository.
 
 - `packages/contract/` — `@unpolar/sites-contract` TypeScript contract package,
   monotonic `packages/contract/VERSION`, and `plugin.schema.json`.
-- `plugins/` — bundled R1 site plugin packages (populated in card `045`).
+- `plugins/` — bundled R1 site plugin packages:
+  - `plugins/x/` (`@unpolar/site-x`) — X post text extraction (`x.com`,
+    `www.x.com`, `mobile.x.com`, and `twitter.com` aliased to `x.com`).
+  - `plugins/instagram/` (`@unpolar/site-instagram`) — Instagram Home feed and
+    single-post/reel permalink caption extraction only (caption-only limits:
+    no image, audio, or video analysis; Explore, Reels tab, Stories, Direct,
+    and profile grids stay `Idle`; captionless media emits `EmptyText`).
 - `tools/sites/` — portable governance, policy, contract, purity, manifest
   (`SITE-01`), skills-lock (`SKL-01`), license (`LIC-01`), open-source
   (`OSS-01`), hygiene (`HYG-01`), and CI scope checks.
