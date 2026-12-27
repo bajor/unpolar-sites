@@ -26,11 +26,6 @@ function parseMatchPattern(value: string): LiteralHttpsMatchPattern {
   return value;
 }
 
-export const INSTAGRAM_SUPPORTED_HOSTS: ReadonlySet<string> = new Set([
-  "www.instagram.com",
-  "instagram.com",
-]);
-
 export const INSTAGRAM_MANIFEST: PluginManifest = Object.freeze({
   schema: 1,
   siteId: parseSiteId("instagram"),
@@ -41,3 +36,7 @@ export const INSTAGRAM_MANIFEST: PluginManifest = Object.freeze({
   ]),
   reads: Object.freeze(["post captions"]),
 });
+
+export const INSTAGRAM_SUPPORTED_HOSTS: ReadonlySet<string> = new Set(
+  INSTAGRAM_MANIFEST.matches.map((pattern) => new URL(pattern).hostname),
+);

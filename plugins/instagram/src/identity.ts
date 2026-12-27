@@ -1,5 +1,6 @@
 import {
   EXTRACTION_BOUNDS,
+  type DegradedExtraction,
   type ExtractionBounds,
   type ItemIdentityResult,
   type ItemSnapshotResult,
@@ -34,7 +35,6 @@ interface TrackedElementState {
   readonly ephemeral: boolean;
   readonly bindingKey: string;
   revision: number;
-  lastKind: TextExtractionResult["kind"];
   lastText: string;
 }
 
@@ -47,12 +47,9 @@ interface SessionState {
 }
 
 function parsePermalinkHref(href: string): PermalinkRef | null {
-  let pathname = href.trim();
-  if (pathname.length === 0) {
-    return null;
-  }
+  let pathname: string;
   try {
-    pathname = new URL(pathname, "https://www.instagram.com").pathname;
+    pathname = new URL(href.trim(), "https://www.instagram.com").pathname;
   } catch {
     return null;
   }
@@ -106,10 +103,6 @@ function computeEphemeralCardSignature(item: Element): string {
     }
   }
   return parts.join("|");
-}
-
-function extractionTextPayload(result: TextExtractionResult): string {
-  return result.kind === "Extracted" ? result.text : "";
 }
 
 function isDefaultBounds(bounds: ExtractionBounds): boolean {
@@ -183,11 +176,7 @@ export class InstagramIdentityTracker {
         readonly state: TrackedElementState;
         readonly canonicalExtraction: TextExtractionResult;
       }
-    | {
-        readonly kind: "Degraded";
-        readonly reason:
-          "missingFeedRoot" | "missingItemContainers" | "ambiguousStructure" | "unsupportedMarkup";
-      } {
+    | DegradedExtraction {
     const structure = inspectInstagramStructure(item);
     if (structure.kind === "Degraded") {
       return structure;
@@ -204,16 +193,22 @@ export class InstagramIdentityTracker {
       permalink !== null
         ? `permalink:${permalink.kind}:${permalink.shortcode}`
         : `ephemeral:${computeEphemeralCardSignature(item)}`;
-    const textPayload = extractionTextPayload(canonicalExtraction);
+    const textPayload = canonicalExtraction.kind === "Extracted" ? canonicalExtraction.text : "";
 
     const existing = session.tracked.get(item);
     if (existing !== undefined && existing.bindingKey === bindingKey) {
-      if (existing.lastKind !== canonicalExtraction.kind || existing.lastText !== textPayload) {
+      if (existing.lastText !== textPayload) {
         existing.revision += 1;
-        existing.lastKind = canonicalExtraction.kind;
         existing.lastText = textPayload;
       }
-      return { kind: "Tracked", state: existing, canonicalExtraction };
+      const stableId = ephemeral
+        ? (session.ephemeralIds.get(item) ?? existing.itemId)
+        : existing.itemId;
+      return {
+        kind: "Tracked",
+        state: stableId === existing.itemId ? existing : { ...existing, itemId: stableId },
+        canonicalExtraction,
+      };
     }
 
     const itemId = this.allocateItemId(session, item, permalink);
@@ -222,7 +217,6 @@ export class InstagramIdentityTracker {
       ephemeral,
       bindingKey,
       revision: 1,
-      lastKind: canonicalExtraction.kind,
       lastText: textPayload,
     };
     session.tracked.set(item, created);

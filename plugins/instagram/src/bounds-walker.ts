@@ -26,18 +26,6 @@ function isUnicodeWhitespace(symbol: string): boolean {
   return /\s/.test(symbol);
 }
 
-function measureString(value: string): { readonly chars: number; readonly bytes: number } {
-  let chars = 0;
-  let bytes = 0;
-  for (const symbol of value) {
-    const cp = symbol.codePointAt(0);
-    if (cp === undefined) continue;
-    chars += 1;
-    bytes += utf8ByteLength(cp);
-  }
-  return { chars, bytes };
-}
-
 function isElementNode(node: Node): node is Element {
   return node.nodeType === ELEMENT_NODE && "tagName" in node;
 }
@@ -126,9 +114,9 @@ export class BoundedTextAccumulator {
 
   private appendVisibleSymbol(symbol: string, symbolBytes: number): void {
     const sep = this.pendingSeparator;
-    const sepCost = sep.length > 0 ? measureString(sep) : { chars: 0, bytes: 0 };
-    const nextChars = this.charCount + sepCost.chars + 1;
-    const nextBytes = this.utf8ByteCount + sepCost.bytes + symbolBytes;
+    // Internal separators (" ", "\n") are ASCII-only, so char count equals UTF-8 byte length.
+    const nextChars = this.charCount + sep.length + 1;
+    const nextBytes = this.utf8ByteCount + sep.length + symbolBytes;
     if (nextChars > this.bounds.maxChars || nextBytes > this.bounds.maxUtf8Bytes) {
       this.truncated = true;
       return;
@@ -149,13 +137,7 @@ export function collectElementText(
   accumulator: BoundedTextAccumulator,
   shouldSkipElement: (element: Element) => boolean,
 ): void {
-  const stack: Node[] = [];
-  for (let i = root.childNodes.length - 1; i >= 0; i -= 1) {
-    const child = root.childNodes[i];
-    if (child !== undefined) {
-      stack.push(child);
-    }
-  }
+  const stack: Node[] = Array.from(root.childNodes).reverse();
 
   while (stack.length > 0 && !accumulator.isFull) {
     const node = stack.pop();
@@ -184,11 +166,6 @@ export function collectElementText(
     if (shouldSkipElement(node)) {
       continue;
     }
-    for (let i = node.childNodes.length - 1; i >= 0; i -= 1) {
-      const child = node.childNodes[i];
-      if (child !== undefined) {
-        stack.push(child);
-      }
-    }
+    stack.push(...Array.from(node.childNodes).reverse());
   }
 }

@@ -1,11 +1,12 @@
 import {
   EXTRACTION_BOUNDS,
+  type DegradedExtraction,
   type ExtractionBounds,
   type ItemIdentityResult,
   type ItemSnapshotResult,
   type TextExtractionResult,
 } from "@unpolar/sites-contract";
-import { extractXText, inspectXStructure } from "./extraction.js";
+import { extractXText, inspectXStructure, isNestedInside } from "./extraction.js";
 
 const STATUS_HREF_RE = /\/status\/(\d+)/;
 
@@ -14,7 +15,6 @@ interface TrackedElementState {
   readonly ephemeral: boolean;
   readonly bindingKey: string;
   revision: number;
-  lastKind: TextExtractionResult["kind"];
   lastText: string;
 }
 
@@ -23,10 +23,6 @@ interface SessionState {
   readonly elements: WeakMap<Element, TrackedElementState>;
   readonly occurrences: Map<string, number>;
   ephemeralSeq: number;
-}
-
-function isNestedInside(element: Element, ancestor: Element | null): boolean {
-  return ancestor !== null && (element === ancestor || ancestor.contains(element));
 }
 
 function extractOuterStatusId(item: Element, quoteContainer: Element | null): string | null {
@@ -69,10 +65,6 @@ function computeStructuralSignature(item: Element, quoteContainer: Element | nul
     }
   }
   return parts.join("|");
-}
-
-function extractionTextPayload(result: TextExtractionResult): string {
-  return result.kind === "Extracted" ? result.text : "";
 }
 
 function isDefaultBounds(bounds: ExtractionBounds): boolean {
@@ -145,11 +137,7 @@ export class XIdentityTracker {
         readonly state: TrackedElementState;
         readonly canonicalExtraction: TextExtractionResult;
       }
-    | {
-        readonly kind: "Degraded";
-        readonly reason:
-          "missingFeedRoot" | "missingItemContainers" | "ambiguousStructure" | "unsupportedMarkup";
-      } {
+    | DegradedExtraction {
     const structure = inspectXStructure(item);
     if (structure.kind === "Degraded") {
       return structure;
@@ -166,13 +154,12 @@ export class XIdentityTracker {
       statusId !== null
         ? `status:${statusId}`
         : `ephemeral:${computeStructuralSignature(item, structure.quoteContainer)}`;
-    const textPayload = extractionTextPayload(canonicalExtraction);
+    const textPayload = canonicalExtraction.kind === "Extracted" ? canonicalExtraction.text : "";
 
     const existing = session.elements.get(item);
     if (existing !== undefined && existing.bindingKey === bindingKey) {
-      if (existing.lastKind !== canonicalExtraction.kind || existing.lastText !== textPayload) {
+      if (existing.lastText !== textPayload) {
         existing.revision += 1;
-        existing.lastKind = canonicalExtraction.kind;
         existing.lastText = textPayload;
       }
       return { kind: "Tracked", state: existing, canonicalExtraction };
@@ -184,7 +171,6 @@ export class XIdentityTracker {
       ephemeral,
       bindingKey,
       revision: 1,
-      lastKind: canonicalExtraction.kind,
       lastText: textPayload,
     };
     session.elements.set(item, created);
