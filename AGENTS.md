@@ -123,3 +123,8 @@ added in R1.
 | `make check-all` | Full suite plus `verify-sites-contract` and `verify-performance-sync --branch-safe` |
 | `make check-arch-diagram` | Advisory `DIAG-01` architecture diagram render and freshness check (`036b`) |
 | `make skills-sync REF=<commit>` | Sync vendored generic skills from `github.com/bajor/skills` (`skills.lock.json`) |
+
+<!-- entire-agent:begin -->
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+@.entire/agent-guide.md
+<!-- entire-agent:end -->
