@@ -64,6 +64,7 @@ check-format:
 	@$(PNPM) run format:check
 
 check-lint:
+	@$(PNPM) --filter @unpolar/sites-contract run build
 	@$(PNPM) run lint
 
 check-fast-staged:
