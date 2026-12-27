@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pl">
+  <body>
+    <main>
+      <div data-testid="primaryColumn">
+        <article data-testid="tweet" id="pl-repost">
+          <div data-testid="socialContext"><span>Jan Przykład przekazał dalej</span></div>
+          <div data-testid="User-Name">
+            <a href="/jan_przyklad"><span>Jan Przykład</span><span>@jan_przyklad</span></a>
+            <a href="/jan_przyklad/status/3001"><time datetime="2026-12-27T10:00:00Z">10 min</time></a>
+          </div>
+          <div data-testid="tweetText">
+            <span class="body-copy">Zażółć gęślą jaźń — lokalna analiza tekstu</span>
+            <button data-testid="tweet-text-show-more-link" type="button">Pokaż więcej</button>
+          </div>
+          <div role="group" aria-label="12 odpowiedzi, 4 podania dalej, 88 polubień">
+            <button data-testid="reply" type="button">12</button>
+            <button data-testid="retweet" type="button">4</button>
+            <button data-testid="like" type="button">88</button>
+          </div>
+        </article>
+
+        <article data-testid="tweet" id="pl-quote">
+          <div data-testid="User-Name">
+            <a href="/anna_test"><span>Anna Test</span><span>@anna_test</span></a>
+            <a href="/anna_test/status/3002"><time datetime="2026-12-27T10:05:00Z">5 min</time></a>
+          </div>
+          <div data-testid="tweetText"><span>Komentarz główny po polsku</span></div>
+          <div data-testid="quoteTweet" role="link" tabindex="0">
+            <div data-testid="User-Name">
+              <a href="/marek_test"><span>Marek Test</span><span>@marek_test</span></a>
+              <a href="/marek_test/status/3999"><time datetime="2026-12-26T08:00:00Z">1 d</time></a>
+            </div>
+            <div data-testid="tweetText"><span>Cytowany wpis w środku</span></div>
+          </div>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <main>
+      <div data-testid="primaryColumn">
+        <article data-testid="tweet" id="thread-focal">
+          <div data-testid="User-Name">
+            <a href="/thread_author"><span>Thread Author</span><span>@thread_author</span></a>
+            <a href="/thread_author/status/2001"><time datetime="2026-12-27T08:00:00Z">3h</time></a>
+          </div>
+          <div data-testid="tweetText"><span>Focal post in thread view</span></div>
+          <div role="group"><button data-testid="reply" type="button">2</button></div>
+        </article>
+
+        <article data-testid="tweet" id="thread-reply-1">
+          <div data-testid="User-Name">
+            <a href="/reply_one"><span>Reply One</span><span>@reply_one</span></a>
+            <a href="/reply_one/status/2002"><time datetime="2026-12-27T08:15:00Z">2h</time></a>
+          </div>
+          <div class="reply-target">Replying to <a href="/thread_author">@thread_author</a></div>
+          <div data-testid="tweetText"><span>First reply isolated cleanly</span></div>
+        </article>
+
+        <article data-testid="tweet" id="thread-reply-2">
+          <div data-testid="User-Name">
+            <a href="/reply_two"><span>Reply Two</span><span>@reply_two</span></a>
+            <a href="/reply_two/status/2003"><time datetime="2026-12-27T08:20:00Z">2h</time></a>
+          </div>
+          <div data-testid="tweetText"><span>Second reply stays separate</span></div>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

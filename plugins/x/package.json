@@ -1,0 +1,23 @@
+{
+  "name": "@unpolar/site-x",
+  "version": "1.0.0",
+  "description": "Bundled R1 SitePlugin for X (x.com and twitter.com alias)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./plugin.json": "./plugin.json"
+  },
+  "dependencies": {
+    "@unpolar/sites-contract": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

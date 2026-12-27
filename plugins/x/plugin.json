@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "siteId": "x",
+  "name": "X",
+  "matches": [
+    "https://x.com/*",
+    "https://www.x.com/*",
+    "https://mobile.x.com/*",
+    "https://twitter.com/*"
+  ],
+  "canonicalDomainAliases": {
+    "twitter.com": "x.com"
+  },
+  "reads": ["post text"]
+}
