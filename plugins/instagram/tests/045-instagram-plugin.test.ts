@@ -278,6 +278,37 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
     expect(adAfterSwap.snapshot.ephemeral).toBe(true);
     expect(adAfterSwap.snapshot.itemId).not.toBe(adBefore.snapshot.itemId);
     expect(adAfterSwap.snapshot.contentRevision).toBe("r1");
+
+    // Recycle a permalink-less <video> card with no data-ad-id/data-media-id when only blob/poster media swaps.
+    const videoDoc = new DOMParser().parseFromString(
+      '<html><body><main><article><div role="presentation"><video src="blob:https://www.instagram.com/vid-1" poster="https://media.example.invalid/poster-1.jpg"></video></div><div><span dir="auto">Video caption one</span></div></article></main></body></html>',
+      "text/html",
+    );
+    const videoCard = requireElement(videoDoc, "article");
+    const videoEl = requireElement(videoDoc, "video");
+    const videoBefore = plugin.snapshotItem(videoCard, videoDoc, EXTRACTION_BOUNDS);
+    expect(videoBefore.kind).toBe("Snapshot");
+    if (videoBefore.kind !== "Snapshot") return;
+    expect(videoBefore.snapshot.ephemeral).toBe(true);
+
+    videoEl.setAttribute("src", "blob:https://www.instagram.com/vid-2");
+    videoEl.setAttribute("poster", "https://media.example.invalid/poster-2.jpg");
+    const videoAfterPosterSwap = plugin.snapshotItem(videoCard, videoDoc, EXTRACTION_BOUNDS);
+    expect(videoAfterPosterSwap.kind).toBe("Snapshot");
+    if (videoAfterPosterSwap.kind !== "Snapshot") return;
+    expect(videoAfterPosterSwap.snapshot.itemId).not.toBe(videoBefore.snapshot.itemId);
+    expect(videoAfterPosterSwap.snapshot.contentRevision).toBe("r1");
+
+    videoEl.removeAttribute("poster");
+    videoEl.setAttribute("src", "blob:https://www.instagram.com/vid-3");
+    const videoBlobBefore = plugin.snapshotItem(videoCard, videoDoc, EXTRACTION_BOUNDS);
+    videoEl.setAttribute("src", "blob:https://www.instagram.com/vid-4");
+    const videoBlobAfter = plugin.snapshotItem(videoCard, videoDoc, EXTRACTION_BOUNDS);
+    expect(videoBlobBefore.kind).toBe("Snapshot");
+    expect(videoBlobAfter.kind).toBe("Snapshot");
+    if (videoBlobBefore.kind !== "Snapshot" || videoBlobAfter.kind !== "Snapshot") return;
+    expect(videoBlobAfter.snapshot.itemId).not.toBe(videoBlobBefore.snapshot.itemId);
+    expect(videoBlobAfter.snapshot.contentRevision).toBe("r1");
   });
 
   it("@task-045 @REQ-SITE-CHOICE B6 returns presentation anchors without adding custom DOM elements or UI controls", () => {
