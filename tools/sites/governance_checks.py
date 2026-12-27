@@ -36,6 +36,7 @@ FORBIDDEN_DEPENDENCY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"github\.com[/:]bajor/unpolar(?![-a-z0-9])", re.IGNORECASE),
     ),
     ("unpolar-inference", re.compile(r"unpolar-inference", re.IGNORECASE)),
+    ("unpolar-post-training", re.compile(r"unpolar-post-training", re.IGNORECASE)),
     ("unpolar-training", re.compile(r"unpolar-training", re.IGNORECASE)),
     ("et/unpolar/", re.compile(r"et/unpolar/", re.IGNORECASE)),
 )

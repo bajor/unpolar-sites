@@ -28,6 +28,7 @@ from tools.sites.policy_and_ci import (
     run_affected,
     run_policy_gate,
 )
+from tools.sites.release import run_release_publish, verify_published_release
 from tools.sites.skills_lock import check_skills, sync_skills
 from tools.sites.source_checks import check_lint_and_size, check_purity
 
@@ -107,6 +108,22 @@ def _build_parser() -> argparse.ArgumentParser:
     ver_cmd = sub.add_parser("check-contract-version")
     ver_cmd.add_argument("--base", default=None)
     ver_cmd.add_argument("--head", default="HEAD")
+    ver_cmd.add_argument("--main-ref", default=None)
+    ver_cmd.add_argument("--verify-remote", action="store_true")
+    ver_cmd.add_argument("--candidate-tag", default=None)
+
+    rel_cmd = sub.add_parser("release-publish")
+    rel_cmd.add_argument("--out-dir", type=Path, default=Path("build/release"))
+    rel_cmd.add_argument("--publish", action="store_true")
+    rel_cmd.add_argument("--main-ref", default=None)
+    rel_cmd.add_argument("--skip-build", action="store_true")
+
+    verify_rel_cmd = sub.add_parser("verify-published-release")
+    verify_rel_cmd.add_argument("--manifest", type=Path, default=Path("build/release/release.json"))
+    verify_rel_cmd.add_argument(
+        "--base-url",
+        default="https://github.com/bajor/unpolar-sites/releases/download",
+    )
 
     gen_diag_cmd = sub.add_parser("gen-arch-diagram")
     gen_diag_cmd.add_argument("--output", default=DEFAULT_DIAGRAM_REL_PATH)
@@ -163,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
             *check_licenses(root),
             *check_open_source(root),
             *check_policy_config(root),
-            *check_contract_version(root),
+            *check_contract_version(root, base=args.base),
         ]
         return _print_result("check-fast-portable", all_errors)
     if args.command == "affected":
@@ -188,8 +205,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check-contract-version":
         return _print_result(
             "check-contract-version",
-            check_contract_version(root, base=args.base, head=args.head),
+            check_contract_version(
+                root,
+                base=args.base,
+                head=args.head,
+                main_ref=args.main_ref,
+                verify_remote=args.verify_remote,
+                candidate_tag=args.candidate_tag,
+            ),
         )
+    if args.command == "release-publish":
+        code, output = run_release_publish(
+            root,
+            out_dir=root / args.out_dir,
+            publish=args.publish,
+            main_ref=args.main_ref,
+            skip_build=args.skip_build,
+        )
+        print(output, file=sys.stderr if code != 0 else sys.stdout)
+        return code
+    if args.command == "verify-published-release":
+        code, output = verify_published_release(root / args.manifest, base_url=args.base_url)
+        print(output, file=sys.stderr if code != 0 else sys.stdout)
+        return code
     if args.command == "gen-arch-diagram":
         return _run_gen_arch_diagram(root, output_rel=args.output, stdout=args.stdout)
     if args.command == "check-arch-diagram":

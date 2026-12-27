@@ -7,10 +7,10 @@ REF ?=
 SKILLS_SOURCE ?=
 AFFECTED_FILTER ?=
 
-.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-type check-test check-pack check check-all test
+.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-contract-version check-type check-test check-pack check check-all release-publish test
 
 help:
-	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-type, check-test, check-pack, check, check-all"
+	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-test, check-pack, check, check-all, release-publish"
 
 bootstrap: install-hooks
 	@$(PNPM) install --frozen-lockfile
@@ -87,10 +87,20 @@ check-test:
 	@mkdir -p build/results
 	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED $(PNPM) run test
 
+check-contract-version:
+	@if [ -n "$(BASE_SHA)" ]; then \
+		$(PYTHON) tools/sites check-contract-version --base "$(BASE_SHA)"; \
+	else \
+		$(PYTHON) tools/sites check-contract-version; \
+	fi
+
 check-pack:
 	@$(PNPM) run pack:dry-run
 
-check: check-fast check-type check-test check-pack
+check: check-fast check-contract-version check-type check-test check-pack
+
+release-publish:
+	@$(PYTHON) tools/sites release-publish --publish --out-dir build/release
 
 check-all: check
 	@$(PYTHON) .agents/skills/verify-sites-contract/scripts/verify_sites_contract.py all \

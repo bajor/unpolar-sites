@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from .git_utils import match_glob, run_git
+from .release_tags import CONTRACT_BUMP_PATTERNS, check_release_tags
 
 REQUIRED_PROTECTED_PATTERNS = frozenset(
     {
@@ -72,7 +73,6 @@ ROOT_CONFIG_PATTERNS = (
 ACTIONLINT_TRIGGER_PATTERNS = (".github/workflows/**",)
 MAJOR_VERSION_RE = re.compile(r"^[1-9][0-9]*$")
 CONTRACT_VERSION_TS_RE = re.compile(r"export\s+const\s+CONTRACT_VERSION\s*=\s*([1-9][0-9]*)\b")
-CONTRACT_SHIPPED_PATTERNS = ("packages/contract/src/**", "packages/contract/schema/**")
 
 
 def _write_github_outputs(path_str: str | None, values: dict[str, str]) -> None:
@@ -389,8 +389,16 @@ def run_policy_gate(
     return 2, "POL-01: protected paths changed:\n" + "\n".join(f"  - {item}" for item in matched)
 
 
-def check_contract_version(root: Path, base: str | None = None, head: str = "HEAD") -> list[str]:
-    """Verify packages/contract/VERSION parity with TypeScript export and monotonic bumps."""
+def check_contract_version(
+    root: Path,
+    base: str | None = None,
+    head: str = "HEAD",
+    *,
+    main_ref: str | None = None,
+    verify_remote: bool = False,
+    candidate_tag: str | None = None,
+) -> list[str]:
+    """Verify packages/contract/VERSION parity, monotonic bumps, and REL-02 tag immutability."""
     version_path = root / "packages" / "contract" / "VERSION"
     if not version_path.is_file():
         return ["REL-02: packages/contract/VERSION is missing"]
@@ -444,10 +452,21 @@ def check_contract_version(root: Path, base: str | None = None, head: str = "HEA
                 changed = [
                     item.decode("utf-8") for item in diff_proc.stdout.split(b"\x00") if item
                 ]
-                contract_changed = any(_matches_any(p, CONTRACT_SHIPPED_PATTERNS) for p in changed)
+                contract_changed = any(_matches_any(p, CONTRACT_BUMP_PATTERNS) for p in changed)
                 if contract_changed and current_version <= base_version:
                     errors.append(
-                        f"REL-02: packages/contract/src or schema changed vs '{base}' without bumping "
+                        f"REL-02: packages/contract changed vs '{base}' without bumping "
                         f"packages/contract/VERSION ({base_version})"
                     )
+
+    if run_git(root, ["rev-parse", "--is-inside-work-tree"], check=False).returncode == 0:
+        errors.extend(
+            check_release_tags(
+                root,
+                head=head,
+                main_ref=main_ref,
+                verify_remote=verify_remote,
+                candidate_tag=candidate_tag,
+            )
+        )
     return errors
