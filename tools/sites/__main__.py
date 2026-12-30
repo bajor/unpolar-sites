@@ -135,7 +135,6 @@ def _build_parser() -> argparse.ArgumentParser:
 
     chk_docs_cmd = sub.add_parser("check-documents")
     chk_docs_cmd.add_argument("--documents-dir", type=Path, default=None)
-    chk_docs_cmd.add_argument("--psl", type=Path, default=None)
 
     return parser
 
@@ -245,8 +244,6 @@ def main(argv: list[str] | None = None) -> int:
         cmd = ["node", str(script)]
         if args.documents_dir is not None:
             cmd.extend(["--documents-dir", str(args.documents_dir)])
-        if args.psl is not None:
-            cmd.extend(["--psl", str(args.psl)])
         proc = subprocess.run(cmd, cwd=root, check=False)
         return proc.returncode
     return 1

@@ -16,16 +16,15 @@ import {
 } from "./types.js";
 import { codePointCount, decodeUtf8Strict, utf8ByteLength } from "./utf8.js";
 
-const ROOT_ALLOWED_KEYS = new Set<string>(["format", "name", "matches", "items"]);
 const ROOT_REQUIRED_KEYS: readonly string[] = ["format", "name", "matches", "items"];
-const ITEM_ALLOWED_KEYS = new Set<string>(["container", "text"]);
+const ROOT_ALLOWED_KEYS = new Set<string>(ROOT_REQUIRED_KEYS);
 const ITEM_REQUIRED_KEYS: readonly string[] = ["container", "text"];
+const ITEM_ALLOWED_KEYS = new Set<string>(ITEM_REQUIRED_KEYS);
 
 const NAME_FORBIDDEN_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}]/u;
 const NAME_ALLOWED_CHAR_RE = /^[\p{L}\p{Nd} .,:;!?()&'+/-]$/u;
 const HOST_UPPERCASE_RE = /[A-Z]/;
 const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const IPV4_LITERAL_RE = /^\d+(?:\.\d+){3}$/;
 const ALL_NUMERIC_LABEL_RE = /^\d+$/;
 const PATH_FORBIDDEN_RE = /[\s\p{Cc}\p{Cf}#]/u;
 
@@ -42,23 +41,16 @@ function reject(
 }
 
 function decodeInputText(input: string | Uint8Array): FieldResult<string> {
-  if (typeof input === "string") {
-    const byteLen = utf8ByteLength(input);
-    if (byteLen > SITE_DOCUMENT_LIMITS.maxDocumentUtf8Bytes) {
-      return reject(
-        "$",
-        "document.max_utf8_bytes",
-        `Document size ${String(byteLen)} UTF-8 bytes exceeds ${String(SITE_DOCUMENT_LIMITS.maxDocumentUtf8Bytes)} bytes`,
-      );
-    }
-    return { ok: true, value: input };
-  }
-  if (input.byteLength > SITE_DOCUMENT_LIMITS.maxDocumentUtf8Bytes) {
+  const byteLen = typeof input === "string" ? utf8ByteLength(input) : input.byteLength;
+  if (byteLen > SITE_DOCUMENT_LIMITS.maxDocumentUtf8Bytes) {
     return reject(
       "$",
       "document.max_utf8_bytes",
-      `Document size ${String(input.byteLength)} UTF-8 bytes exceeds ${String(SITE_DOCUMENT_LIMITS.maxDocumentUtf8Bytes)} bytes`,
+      `Document size ${String(byteLen)} UTF-8 bytes exceeds ${String(SITE_DOCUMENT_LIMITS.maxDocumentUtf8Bytes)} bytes`,
     );
+  }
+  if (typeof input === "string") {
+    return { ok: true, value: input };
   }
   const decoded = decodeUtf8Strict(input);
   if (!decoded.ok) {
@@ -93,13 +85,6 @@ function validateName(value: StrictJsonValue): FieldResult<string> {
     );
   }
   const normalized = value.value.normalize("NFC");
-  if (NAME_FORBIDDEN_RE.test(normalized)) {
-    return reject(
-      "name",
-      "name.forbidden_chars",
-      "Field 'name' must not contain control, formatting, or bidirectional characters",
-    );
-  }
   const charCount = codePointCount(normalized);
   if (charCount < SITE_DOCUMENT_LIMITS.nameMinCharsNfc) {
     return reject("name", "name.min_length", "Field 'name' must have at least 1 character");
@@ -131,10 +116,10 @@ function validateName(value: StrictJsonValue): FieldResult<string> {
 }
 
 function isIpv4Host(authority: string): boolean {
-  if (IPV4_LITERAL_RE.test(authority)) return true;
-  if (!authority.includes(".")) return false;
-  const labels = authority.split(".");
-  return labels.length > 0 && labels.every((label) => ALL_NUMERIC_LABEL_RE.test(label));
+  return (
+    authority.includes(".") &&
+    authority.split(".").every((label) => ALL_NUMERIC_LABEL_RE.test(label))
+  );
 }
 
 function validateHostAuthority(
@@ -275,9 +260,7 @@ function validateMatches(
   const patterns: SiteDocumentMatchPattern[] = [];
   const domains: SiteDocumentRegistrableDomain[] = [];
   const seenDomains = new Set<string>();
-  for (let i = 0; i < value.items.length; i += 1) {
-    const item = value.items[i];
-    if (item === undefined) continue;
+  for (const [i, item] of value.items.entries()) {
     const res = validateMatchPattern(item, i, psl);
     if (!res.ok) return res;
     patterns.push(res.value.pattern);
@@ -346,10 +329,9 @@ function validateItemRule(entry: StrictJsonValue, idx: number): FieldResult<Site
   }
 
   const textSelectors: SiteDocumentSelector[] = [];
-  for (let j = 0; j < textVal.items.length; j += 1) {
+  for (const [j, selVal] of textVal.items.entries()) {
     const selField = `${field}.text[${String(j)}]`;
-    const selVal = textVal.items[j];
-    if (selVal === undefined || selVal.kind !== "string") {
+    if (selVal.kind !== "string") {
       return reject(
         selField,
         "items.text_item_type_string",
@@ -384,9 +366,7 @@ function validateItems(value: StrictJsonValue): FieldResult<readonly SiteDocumen
     );
   }
   const rules: SiteDocumentItemRule[] = [];
-  for (let i = 0; i < value.items.length; i += 1) {
-    const item = value.items[i];
-    if (item === undefined) continue;
+  for (const [i, item] of value.items.entries()) {
     const ruleRes = validateItemRule(item, i);
     if (!ruleRes.ok) return ruleRes;
     rules.push(ruleRes.value);

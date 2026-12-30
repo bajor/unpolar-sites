@@ -16,7 +16,6 @@ export type SiteDocumentSelector = string & {
 
 export const SITE_DOCUMENT_LIMITS = Object.freeze({
   maxDocumentUtf8Bytes: 8192,
-  format: 1,
   nameMinCharsNfc: 1,
   nameMaxCharsNfc: 60,
   matchesMinItems: 1,
@@ -31,9 +30,6 @@ export const SITE_DOCUMENT_LIMITS = Object.freeze({
   selectorMaxChars: 120,
   selectorMaxCombinators: 3,
   selectorMaxQualifiers: 3,
-  selectorTypeMaxChars: 16,
-  selectorNameMaxChars: 64,
-  selectorAttrNameMaxChars: 32,
   selectorQuotedMaxChars: 64,
 } as const);
 

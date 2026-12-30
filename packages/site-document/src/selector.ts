@@ -155,10 +155,7 @@ function parseAttributeQualifier(raw: string, start: number): StepResult {
 
 function parseSimpleSelector(raw: string, start: number): StepResult {
   let pos = start;
-  const first = raw[pos];
-  if (first === undefined) {
-    return fail("selector.combinator_syntax", "Expected simple selector after combinator");
-  }
+  const first = raw.charAt(pos);
   if (first === "*") {
     return fail("selector.no_universal", "Universal selector '*' is forbidden");
   }
@@ -197,7 +194,7 @@ function parseSimpleSelector(raw: string, start: number): StepResult {
     if (ch === "*") {
       return fail("selector.no_universal", "Universal selector '*' is forbidden");
     }
-    if (ch === "." || ch === "#") {
+    if (ch === "." || ch === "#" || ch === "[") {
       qualifiers += 1;
       if (qualifiers > SITE_DOCUMENT_LIMITS.selectorMaxQualifiers) {
         return fail(
@@ -205,20 +202,7 @@ function parseSimpleSelector(raw: string, start: number): StepResult {
           `Simple selector exceeds ${String(SITE_DOCUMENT_LIMITS.selectorMaxQualifiers)} qualifiers`,
         );
       }
-      const res = parseNameQualifier(raw, pos);
-      if (!res.ok) return res;
-      pos = res.nextPos;
-      continue;
-    }
-    if (ch === "[") {
-      qualifiers += 1;
-      if (qualifiers > SITE_DOCUMENT_LIMITS.selectorMaxQualifiers) {
-        return fail(
-          "selector.max_qualifiers",
-          `Simple selector exceeds ${String(SITE_DOCUMENT_LIMITS.selectorMaxQualifiers)} qualifiers`,
-        );
-      }
-      const res = parseAttributeQualifier(raw, pos);
+      const res = ch === "[" ? parseAttributeQualifier(raw, pos) : parseNameQualifier(raw, pos);
       if (!res.ok) return res;
       pos = res.nextPos;
       continue;
