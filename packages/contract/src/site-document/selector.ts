@@ -16,6 +16,7 @@ export type SelectorValidationResult =
 const TYPE_RE = /^[a-z][a-z0-9]{0,15}$/;
 const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const ATTRNAME_RE = /^[a-z-]{1,32}$/;
+const LONE_SURROGATE_RE = /\p{Cs}/u;
 
 function isControlCode(code: number): boolean {
   return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
@@ -91,6 +92,12 @@ function parseAttributeQuotedValue(raw: string, quoteStart: number): StepResult 
         return fail(
           "selector.attribute_syntax",
           "Attribute selector must end immediately with ']'",
+        );
+      }
+      if (LONE_SURROGATE_RE.test(value)) {
+        return fail(
+          "selector.quoted_syntax",
+          "Quoted attribute value must not contain lone surrogates",
         );
       }
       const len = codePointCount(value);

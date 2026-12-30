@@ -70,7 +70,7 @@ in R1.
   `pnpm-workspace.yaml`, `tsconfig*.json`, `eslint.config.*`, `Makefile`,
   `licenses.yaml`, `.github/workflows/**`, `.githooks/**`, `skills.lock.json`,
   `.agents/skills/**`, `AGENTS.md`, `CLAUDE.md`, `.claude/settings.json`,
-  `LICENSE`, and `NOTICE`.
+  `LICENSE`, `LICENSES/**`, and `NOTICE`.
 - **CI/CD (`ubuntu-latest`, `github.com/bajor/github-workflows@v1.0.0`):** GitHub
   Actions runs `check-fast`, `secrets` + `repo-hygiene` (`HYG-01`),
   `policy-gate` + `policy-approval` (`POL-01`, Environment `protected-paths`),

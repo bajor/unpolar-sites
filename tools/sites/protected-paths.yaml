@@ -21,4 +21,5 @@ protected_paths:
   - CLAUDE.md
   - .claude/settings.json
   - LICENSE
+  - LICENSES/**
   - NOTICE

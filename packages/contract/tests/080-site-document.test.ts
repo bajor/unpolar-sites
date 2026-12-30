@@ -249,6 +249,10 @@ describe("080 Declarative site document format, validator, fixtures, and documen
       ["storage", 'export const x = localStorage.getItem("k");\n'],
       ["clock", "export const x = Date.now();\n"],
       ["template-clock", "export const x = `ts=${String(Date.now())}`;\n"],
+      [
+        "regex-quote-random",
+        "const RE = /'/;\nexport const x = RE.test('a') ? Math.random() : 0;\n",
+      ],
     ];
 
     withTempDir((dir) => {
@@ -307,6 +311,7 @@ describe("080 Declarative site document format, validator, fixtures, and documen
       ["packages/contract/schema/site-document.format.json", '{"formatVersion":1}\n'],
       ["packages/contract/conformance/refusals.json", '{"formatVersion":1,"refusals":[]}\n'],
       ["documents/example-forum.json", '{"format":1}\n'],
+      ["LICENSES/MPL-2.0.txt", "Modified license text\n"],
     ];
 
     for (const [relPath, updatedContent] of protectedTargets) {

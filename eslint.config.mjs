@@ -94,6 +94,18 @@ export default tseslint.config(
           name: "setInterval",
           message: "PURE-01: site-document validator must not access timer APIs",
         },
+        {
+          name: "crypto",
+          message: "PURE-01: site-document validator must not access randomness/crypto globals",
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "Math",
+          property: "random",
+          message: "PURE-01: site-document validator must be deterministic (no Math.random)",
+        },
       ],
       "no-restricted-syntax": [
         "error",

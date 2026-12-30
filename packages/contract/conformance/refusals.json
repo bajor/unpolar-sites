@@ -378,6 +378,14 @@
       "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/bad path/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
     },
     {
+      "id": "matches-path-lone-surrogate",
+      "rule": "matches.path_syntax",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.path_syntax",
+      "description": "matches[0] path contains a lone UTF-16 surrogate escape",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/\\ud800\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
       "id": "matches-path-mid-wildcard",
       "rule": "matches.path_wildcard_final_only",
       "expectedField": "matches[0]",
@@ -560,6 +568,14 @@
       "expectedLimit": "selector.quoted_syntax",
       "description": "Quoted attribute value containing backslash is forbidden",
       "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"div[data-role=\\\"a\\\\b\\\"]\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-quoted-lone-surrogate",
+      "rule": "selector.quoted_syntax",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "selector.quoted_syntax",
+      "description": "Quoted attribute value containing a lone UTF-16 surrogate escape is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"div[data-role=\\\"\\ud800\\\"]\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
     }
   ]
 }
