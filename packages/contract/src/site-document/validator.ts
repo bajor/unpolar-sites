@@ -27,7 +27,7 @@ const HOST_UPPERCASE_RE = /[A-Z]/;
 const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const ALL_NUMERIC_LABEL_RE = /^\d+$/;
 const HEX_NUMERIC_LABEL_RE = /^0x[0-9a-f]*$/;
-const PATH_FORBIDDEN_RE = /[\s\p{Cc}\p{Cf}#]/u;
+const PATH_FORBIDDEN_RE = /[\s\p{Cc}\p{Cf}\p{Cs}#]/u;
 
 type FieldResult<T> =
   | { readonly ok: true; readonly value: T }

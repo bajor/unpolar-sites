@@ -76,14 +76,15 @@ FORBIDDEN_IMPORT_MODULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 FORBIDDEN_R2_PATHS = ("plugins/youtube",)
 
 FORBIDDEN_VALIDATOR_RUNTIME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("document.*", re.compile(r"\bdocument\.[A-Za-z_]\w*")),
-    ("window.*", re.compile(r"\bwindow\.[A-Za-z_]\w*")),
+    ("document.*", re.compile(r"""(?<!["'`])\bdocument\.[A-Za-z_]\w*""")),
+    ("window.*", re.compile(r"""(?<!["'`])\bwindow\.[A-Za-z_]\w*""")),
     ("DOMParser", re.compile(r"\bDOMParser\b")),
     ("Date", re.compile(r"\bDate\b")),
     ("performance", re.compile(r"\bperformance\b")),
     ("setTimeout", re.compile(r"\bsetTimeout\s*\(")),
     ("setInterval", re.compile(r"\bsetInterval\s*\(")),
     ("Math.random", re.compile(r"\bMath\.random\s*\(")),
+    ("crypto.*", re.compile(r"""(?<!["'`])\bcrypto\.[A-Za-z_]\w*""")),
 )
 
 
@@ -104,93 +105,6 @@ def _strip_ts_comments(text: str) -> str:
         return match.group(0)
 
     return TS_TOKEN_RE.sub(_replace, text)
-
-
-def _scan_template_literal(text: str, start: int, out: list[str]) -> int:
-    """Emit newlines for template literal text while preserving ${...} code expressions."""
-    i = start + 1
-    n = len(text)
-    out.append(" ")
-    while i < n:
-        ch = text[i]
-        if ch == "\\":
-            i += 2
-            continue
-        if ch == "`":
-            return i + 1
-        if ch == "$" and i + 1 < n and text[i + 1] == "{":
-            out.append(" ")
-            i = _scan_ts_code(text, i + 2, out, stop_on_close_brace=True)
-            out.append(" ")
-            continue
-        if ch == "\n":
-            out.append("\n")
-        i += 1
-    return n
-
-
-def _scan_ts_code(
-    text: str,
-    start: int,
-    out: list[str],
-    *,
-    stop_on_close_brace: bool = False,
-) -> int:
-    i = start
-    n = len(text)
-    brace_depth = 0
-    while i < n:
-        ch = text[i]
-        nxt = text[i + 1] if i + 1 < n else ""
-        if ch == "/" and nxt == "/":
-            end = text.find("\n", i + 2)
-            if end == -1:
-                return n
-            out.append("\n")
-            i = end + 1
-            continue
-        if ch == "/" and nxt == "*":
-            end = text.find("*/", i + 2)
-            if end == -1:
-                return n
-            out.append("\n" * text[i : end + 2].count("\n"))
-            i = end + 2
-            continue
-        if ch in ('"', "'"):
-            quote = ch
-            out.append(" ")
-            i += 1
-            while i < n:
-                if text[i] == "\\":
-                    i += 2
-                    continue
-                if text[i] == quote:
-                    i += 1
-                    break
-                if text[i] == "\n":
-                    out.append("\n")
-                i += 1
-            continue
-        if ch == "`":
-            i = _scan_template_literal(text, i, out)
-            continue
-        if stop_on_close_brace:
-            if ch == "{":
-                brace_depth += 1
-            elif ch == "}":
-                if brace_depth == 0:
-                    return i + 1
-                brace_depth -= 1
-        out.append(ch)
-        i += 1
-    return n
-
-
-def _strip_ts_comments_and_strings(text: str) -> str:
-    """Remove comments and static string/template text while preserving ${...} code expressions."""
-    out: list[str] = []
-    _scan_ts_code(text, 0, out)
-    return "".join(out)
 
 
 def _should_skip(rel_parts: tuple[str, ...], name: str) -> bool:
@@ -360,9 +274,8 @@ def check_file_purity(
             )
 
     if is_site_document:
-        identifiers_only = _strip_ts_comments_and_strings(text)
         for api_name, pattern in FORBIDDEN_VALIDATOR_RUNTIME_PATTERNS:
-            if pattern.search(identifiers_only):
+            if pattern.search(code_only):
                 errors.append(
                     f"PURE-01: {label}: forbidden DOM/clock/random API '{api_name}' in site-document validator"
                 )

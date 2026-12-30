@@ -32,6 +32,7 @@ REQUIRED_PROTECTED_PATTERNS = frozenset(
         "CLAUDE.md",
         ".claude/settings.json",
         "LICENSE",
+        "LICENSES/**",
         "NOTICE",
     }
 )

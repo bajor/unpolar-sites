@@ -144,9 +144,7 @@ def _stage_plugins(root: Path, stage_dir: Path) -> tuple[list[dict[str, str]], d
     return records, exports
 
 
-def _copy_root_and_contract_assets(
-    root: Path, stage_dir: Path, *, contract_version: int
-) -> tuple[bool, list[str]]:
+def _copy_root_and_contract_assets(root: Path, stage_dir: Path) -> tuple[bool, list[str]]:
     for required_name in ("LICENSE", "NOTICE", "README.md"):
         src_file = root / required_name
         if not src_file.is_file():
@@ -373,9 +371,7 @@ def build_release_artifacts(
         stage_dir.mkdir()
         pack_dir.mkdir()
 
-        has_site_document, staged_docs = _copy_root_and_contract_assets(
-            root, stage_dir, contract_version=plan.contract_version
-        )
+        has_site_document, staged_docs = _copy_root_and_contract_assets(root, stage_dir)
         plugin_records, plugin_exports = _stage_plugins(root, stage_dir)
         _write_staged_manifests(
             stage_dir,
