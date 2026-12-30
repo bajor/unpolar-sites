@@ -9,12 +9,13 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "format:check": "prettier --check --no-error-on-unmatched-pattern \"packages/**/*.{ts,json}\" \"plugins/**/*.{ts,json}\" \"*.{json,mjs,ts}\"",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern \"packages/**/*.{ts,json}\" \"plugins/**/*.{ts,json}\" \"documents/**/*.json\" \"*.{json,mjs,ts}\"",
     "lint": "eslint --no-error-on-unmatched-pattern packages plugins vitest.config.ts",
     "typecheck": "tsc --noEmit",
     "build": "pnpm -r --if-present build",
     "test": "vitest run",
-    "pack:dry-run": "pnpm --filter @unpolar/sites-contract pack --dry-run"
+    "check:documents": "node tools/sites/check-documents.mjs",
+    "pack:dry-run": "pnpm --filter @unpolar/sites-contract pack --dry-run && pnpm --filter @unpolar/site-document pack --dry-run"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

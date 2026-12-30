@@ -166,12 +166,46 @@ def _copy_root_and_contract_assets(root: Path, stage_dir: Path) -> None:
         shutil.copy2(src_item, dst_item)
 
 
+def _copy_site_document_assets(root: Path, stage_dir: Path) -> bool:
+    site_doc_src = root / "packages" / "site-document"
+    if not site_doc_src.is_dir():
+        return False
+    site_doc_dst = stage_dir / "packages" / "site-document"
+    site_doc_dst.mkdir(parents=True, exist_ok=True)
+    _copy_dist_tree(site_doc_src / "dist", site_doc_dst / "dist", rewrite_contract_import=False)
+    for rel_item in (
+        "VERSION",
+        "README.md",
+        "schema/site-document.format.json",
+        "schema/site-document.schema.json",
+        "conformance/valid.example.json",
+        "conformance/refusals.json",
+        "data/public_suffix_list.dat",
+    ):
+        src_item = site_doc_src / rel_item
+        if not src_item.is_file():
+            raise ReleaseError(
+                f"REL-02: required site-document asset 'packages/site-document/{rel_item}' is missing"
+            )
+        dst_item = site_doc_dst / rel_item
+        dst_item.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_item, dst_item)
+    mpl_src = root / "LICENSES" / "MPL-2.0.txt"
+    if not mpl_src.is_file():
+        raise ReleaseError("REL-02: required license text 'LICENSES/MPL-2.0.txt' is missing")
+    mpl_dst = stage_dir / "LICENSES" / "MPL-2.0.txt"
+    mpl_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(mpl_src, mpl_dst)
+    return True
+
+
 def _write_staged_manifests(
     stage_dir: Path,
     plan: PublishPlan,
     plugin_records: list[dict[str, str]],
     plugin_exports: dict[str, Any],
     req_tags: list[str],
+    has_site_document: bool,
 ) -> None:
     contract_entry = {
         "types": "./packages/contract/dist/index.d.ts",
@@ -186,6 +220,26 @@ def _write_staged_manifests(
         **plugin_exports,
     }
     files_list = ["LICENSE", "NOTICE", "README.md", "release.json", "packages/contract"]
+    if has_site_document:
+        exports["./site-document"] = {
+            "types": "./packages/site-document/dist/index.d.ts",
+            "import": "./packages/site-document/dist/index.js",
+        }
+        exports["./site-document/format"] = (
+            "./packages/site-document/schema/site-document.format.json"
+        )
+        exports["./site-document/schema"] = (
+            "./packages/site-document/schema/site-document.schema.json"
+        )
+        exports["./site-document/conformance/valid"] = (
+            "./packages/site-document/conformance/valid.example.json"
+        )
+        exports["./site-document/conformance/refusals"] = (
+            "./packages/site-document/conformance/refusals.json"
+        )
+        exports["./site-document/psl"] = "./packages/site-document/data/public_suffix_list.dat"
+        exports["./site-document/VERSION"] = "./packages/site-document/VERSION"
+        files_list.extend(["LICENSES/MPL-2.0.txt", "packages/site-document"])
     if plugin_records:
         files_list.append("plugins")
 
@@ -302,8 +356,11 @@ def build_release_artifacts(
         pack_dir.mkdir()
 
         _copy_root_and_contract_assets(root, stage_dir)
+        has_site_document = _copy_site_document_assets(root, stage_dir)
         plugin_records, plugin_exports = _stage_plugins(root, stage_dir)
-        _write_staged_manifests(stage_dir, plan, plugin_records, plugin_exports, req_tags)
+        _write_staged_manifests(
+            stage_dir, plan, plugin_records, plugin_exports, req_tags, has_site_document
+        )
 
         pack_proc = subprocess.run(
             ["pnpm", "pack", "--pack-destination", str(pack_dir)],

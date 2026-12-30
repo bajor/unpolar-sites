@@ -7,10 +7,10 @@ REF ?=
 SKILLS_SOURCE ?=
 AFFECTED_FILTER ?=
 
-.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-contract-version check-type check-test check-pack check check-all release-publish test
+.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-contract-version check-type check-documents check-test check-pack check check-all release-publish test
 
 help:
-	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-test, check-pack, check, check-all, release-publish"
+	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-documents, check-test, check-pack, check, check-all, release-publish"
 
 bootstrap: install-hooks
 	@$(PNPM) install --frozen-lockfile
@@ -65,6 +65,7 @@ check-format:
 
 check-lint:
 	@$(PNPM) --filter @unpolar/sites-contract run build
+	@$(PNPM) --filter @unpolar/site-document run build
 	@$(PNPM) run lint
 
 check-fast-staged:
@@ -84,6 +85,10 @@ check-type:
 		$(PNPM) run typecheck; \
 	fi
 
+check-documents:
+	@$(PNPM) --filter @unpolar/site-document run build
+	@$(PYTHON) tools/sites check-documents
+
 check-test:
 	@mkdir -p build/results
 	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED $(PNPM) run test
@@ -98,7 +103,7 @@ check-contract-version:
 check-pack:
 	@$(PNPM) run pack:dry-run
 
-check: check-fast check-contract-version check-type check-test check-pack
+check: check-fast check-contract-version check-type check-documents check-test check-pack
 
 release-publish:
 	@$(PYTHON) tools/sites release-publish --publish --out-dir build/release

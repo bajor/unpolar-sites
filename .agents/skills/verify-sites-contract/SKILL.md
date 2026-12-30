@@ -19,19 +19,20 @@ Enforces every invariant under `## Hard R1 Guardrails (NEVER VIOLATE)` in root
   `canonicalDomainAliases` between distinct registrable domains, and declared
   `reads`; pre-`045` checkouts without `plugins/x` or `plugins/instagram`
   report `not-yet-initialized` and exit `0`.
-- `purity` (`PURE-01`, `DEP-01`): `packages/contract/src/**` has zero external
-  imports, plugins import only `@unpolar/sites-contract` (no cross-plugin
-  imports), and neither uses `browser.*`, `chrome.*`, `localStorage`,
+- `purity` (`PURE-01`, `DEP-01`): `packages/contract/src/**` and
+  `packages/site-document/src/**` have zero external imports (with
+  `packages/site-document/src/**` additionally banning DOM, clock, timer, and
+  randomness APIs), plugins import only `@unpolar/sites-contract` (no
+  cross-plugin imports), and none use `browser.*`, `chrome.*`, `localStorage`,
   `sessionStorage`, `indexedDB`, `document.cookie`, `fetch`, `XMLHttpRequest`,
   `WebSocket`, `EventSource`, `navigator.sendBeacon`, `eval`, `new Function`,
   `Blob` / `URL.createObjectURL`, `data:` script URLs, or dynamic `import()`.
-- `r1-scope` (`ADR-0055`, `ADR-0064`, `ADR-0068`, `BUDGET-04`, `LINT-01`,
-  `HYG-01`): rejects R2-deferred surfaces (`documents/`, `plugins/youtube`,
-  `SiteDocument` schemas/validators/engines, minus/collection controls),
-  verifies `EmptyText` vs `Degraded` contract surface and `1200`-char /
-  `2400`-byte `BUDGET-04` bounds with no-author `reads`, enforces synthetic
-  fixtures only, rejects inline lint/type suppressions and `--no-verify`, and
-  confirms `core.hooksPath` stays unset.
+- `r1-scope` (`ADR-0055`, `ADR-0064`, `ADR-0068`, `ADR-0098`, `BUDGET-04`,
+  `LINT-01`, `HYG-01`): rejects R2-deferred surfaces (`plugins/youtube` and
+  minus/collection controls), verifies `EmptyText` vs `Degraded` contract
+  surface and `1200`-char / `2400`-byte `BUDGET-04` bounds with no-author
+  `reads`, enforces synthetic fixtures only, rejects inline lint/type
+  suppressions and `--no-verify`, and confirms `core.hooksPath` stays unset.
 - `isolation` (`ADR-0038`, `OSS-01`): rejects any reference to
   `github.com/bajor/unpolar`, `github.com/bajor/unpolar-inference`,
   `github.com/bajor/unpolar-training`, `unpolar-premium`, or `et/unpolar/` in

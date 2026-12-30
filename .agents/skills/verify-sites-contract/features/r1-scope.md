@@ -2,10 +2,12 @@
 
 ## Sub-features
 
-- **Zero R2+ scope in R1:** rejects `documents/`, `plugins/youtube`,
-  `SiteDocument` schemas/validators/engines, and minus/collection controls
-  (`CollectionChoice`, `FeedbackEvent`, `CapturedContent`, `MinusControl`,
-  `recordMinus`, `markMinus`, `submitFeedback`, `optional_host_permissions`).
+- **Zero R2+ scope in R1:** rejects `plugins/youtube` and minus/collection
+  controls (`CollectionChoice`, `FeedbackEvent`, `CapturedContent`,
+  `MinusControl`, `recordMinus`, `markMinus`, `submitFeedback`,
+  `optional_host_permissions`). Declarative `SiteDocument` (`080`),
+  `documents/`, and the site-document engine (`082`) are active in R1 per
+  `ADR-0098`.
 - **`EmptyText` vs `Degraded` and R1 plugin bounds (`ADR-0064`, `BUDGET-04`):**
   verifies `packages/contract/src/plugin.ts` defines `EmptyText` and
   `Degraded`, verifies `packages/contract/src/bounds.ts` keeps `maxChars: 1200`

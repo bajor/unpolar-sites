@@ -31,11 +31,9 @@ CONTRACT_VERSION_TS_RE = re.compile(r"export\s+const\s+CONTRACT_VERSION\s*=\s*([
 MAX_CHARS_RE = re.compile(r"\bmaxChars\s*:\s*([0-9]+)\b")
 MAX_BYTES_RE = re.compile(r"\bmaxUtf8Bytes\s*:\s*([0-9]+)\b")
 
-FORBIDDEN_R2_PATHS: tuple[str, ...] = ("documents", "plugins/youtube")
-FORBIDDEN_R2_NAME_RE = re.compile(r"(?:site[-_]?document|youtube)", re.IGNORECASE)
+FORBIDDEN_R2_PATHS: tuple[str, ...] = ("plugins/youtube",)
+FORBIDDEN_R2_NAME_RE = re.compile(r"youtube", re.IGNORECASE)
 FORBIDDEN_R2_SYMBOLS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("SiteDocument", re.compile(r"\bSiteDocument(?:Schema|Validator|Engine)?\b")),
-    ("validateSiteDocument", re.compile(r"\bvalidateSiteDocument\b")),
     ("CollectionChoice", re.compile(r"\bCollectionChoice\b")),
     ("FeedbackEvent", re.compile(r"\bFeedbackEvent\b")),
     ("CapturedContent", re.compile(r"\bCapturedContent\b")),
@@ -107,6 +105,7 @@ ISOLATION_GLOBS: tuple[str, ...] = (
     "packages/*/tsconfig*.json",
     "packages/*/schema/**/*",
     "packages/*/src/**/*",
+    "documents/**/*",
     "plugins/*/package.json",
     "plugins/*/tsconfig*.json",
     "plugins/*/plugin.json",
@@ -251,11 +250,11 @@ def is_contract_trigger_path(rel_path: str) -> bool:
 
 
 def is_purity_source_path(rel: Path) -> bool:
-    """Return True if rel is a TS/JS source file under packages/contract/src or plugins/."""
+    """Return True if rel is a TS/JS source file under packages/{contract,site-document}/src or plugins/."""
     parts = rel.parts
     if rel.suffix not in TS_EXTENSIONS or any(part in SKIP_DIRS for part in parts):
         return False
-    if len(parts) >= 3 and parts[0] == "packages" and parts[1] == "contract" and parts[2] == "src":
+    if len(parts) >= 3 and parts[0] == "packages" and parts[1] in {"contract", "site-document"} and parts[2] == "src":
         return True
     if len(parts) >= 2 and parts[0] == "plugins":
         return not any(part in {"tests", "fixtures"} for part in parts[2:])
@@ -263,11 +262,14 @@ def is_purity_source_path(rel: Path) -> bool:
 
 
 def is_fixture_path(rel: Path) -> bool:
-    """Return True if rel lies under a fixtures/ directory."""
+    """Return True if rel lies under a fixtures/ or conformance/ directory."""
     parts = rel.parts
     if any(part in SKIP_DIRS for part in parts):
         return False
-    return "fixtures" in parts and parts[0] in {"plugins", "packages", "fixtures"}
+    return (
+        ("fixtures" in parts and parts[0] in {"plugins", "packages", "documents", "fixtures"})
+        or ("conformance" in parts and parts[0] == "packages")
+    )
 
 
 def is_isolation_path(rel_str: str) -> bool:
@@ -277,6 +279,8 @@ def is_isolation_path(rel_str: str) -> bool:
     if not parts or any(part in SKIP_DIRS for part in parts):
         return False
     if len(parts) == 1 and parts[0] in ISOLATION_ROOT_FILES:
+        return True
+    if parts[0] == "documents":
         return True
     if len(parts) == 3 and parts[0] == ".github" and parts[1] == "workflows" and rel.suffix in {".yml", ".yaml"}:
         return True

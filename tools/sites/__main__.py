@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -132,6 +133,10 @@ def _build_parser() -> argparse.ArgumentParser:
     chk_diag_cmd = sub.add_parser("check-arch-diagram")
     chk_diag_cmd.add_argument("--diagram", default=DEFAULT_DIAGRAM_REL_PATH)
 
+    chk_docs_cmd = sub.add_parser("check-documents")
+    chk_docs_cmd.add_argument("--documents-dir", type=Path, default=None)
+    chk_docs_cmd.add_argument("--psl", type=Path, default=None)
+
     return parser
 
 
@@ -235,6 +240,15 @@ def main(argv: list[str] | None = None) -> int:
             "check-arch-diagram",
             check_architecture_diagram(root, diagram_rel=args.diagram),
         )
+    if args.command == "check-documents":
+        script = root / "tools" / "sites" / "check-documents.mjs"
+        cmd = ["node", str(script)]
+        if args.documents_dir is not None:
+            cmd.extend(["--documents-dir", str(args.documents_dir)])
+        if args.psl is not None:
+            cmd.extend(["--psl", str(args.psl)])
+        proc = subprocess.run(cmd, cwd=root, check=False)
+        return proc.returncode
     return 1
 
 

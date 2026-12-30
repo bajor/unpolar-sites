@@ -261,9 +261,8 @@ class VerifySitesContractTests(unittest.TestCase):
     def test_b2_r1_scope_rejects_r2_dirs_suppressions_and_real_fixtures(self) -> None:
         eslint_comment = "// " + "eslint" + "-disable-next-line\nexport const v = 1;\n"
         cases = (
-            ("documents_dir", "documents/sample.json", "{}\n", "R1-SCOPE:", "documents"),
             ("youtube_dir", "plugins/youtube/plugin.json", "{}\n", "R1-SCOPE:", "plugins/youtube"),
-            ("sitedoc_symbol", "plugins/x/src/r2.ts", "export interface SiteDocument { id: string }\n", "R1-SCOPE:", "plugins/x/src/r2.ts"),
+            ("collection_symbol", "plugins/x/src/r2.ts", "export interface CollectionChoice { id: string }\n", "R1-SCOPE:", "plugins/x/src/r2.ts"),
             ("eslint_disable", "plugins/x/src/index.ts", eslint_comment, "LINT-01:", "plugins/x/src/index.ts"),
             ("real_email_fixture", "plugins/x/fixtures/real.html", "<p>u@realcompany.com</p>\n", "HYG-01:", "plugins/x/fixtures/real.html"),
         )
@@ -296,7 +295,7 @@ class VerifySitesContractTests(unittest.TestCase):
     def test_b2_head_violations_deleted_or_moved_unstaged_still_fail(self) -> None:
         cases = (
             ("head_isolation", "plugins/x/src/leak.ts", "// https://github.com/bajor/unpolar\nexport const x = 1;\n", "ADR-0038:", "unlink"),
-            ("head_r2_dir", "documents/evil.json", "{}\n", "R1-SCOPE:", "unlink"),
+            ("head_r2_dir", "plugins/youtube/plugin.json", "{}\n", "R1-SCOPE:", "unlink"),
             ("head_git_mv", "plugins/x/src/moved.ts", "export const x = eval('1');\n", "PURE-01:", "mv"),
             ("head_fixture_bin", "plugins/x/fixtures/screen.png", "PNG", "HYG-01:", "unlink"),
         )

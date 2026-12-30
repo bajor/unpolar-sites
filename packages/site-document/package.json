@@ -1,0 +1,33 @@
+{
+  "name": "@unpolar/site-document",
+  "version": "1.0.0",
+  "description": "Declarative format: 1 site-document schema, pure TypeScript validator, pinned PSL, and conformance fixtures",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema/site-document.format.json": "./schema/site-document.format.json",
+    "./schema/site-document.schema.json": "./schema/site-document.schema.json",
+    "./conformance/valid.example.json": "./conformance/valid.example.json",
+    "./conformance/refusals.json": "./conformance/refusals.json",
+    "./data/public_suffix_list.dat": "./data/public_suffix_list.dat",
+    "./VERSION": "./VERSION"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "conformance",
+    "data/public_suffix_list.dat",
+    "VERSION",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}
