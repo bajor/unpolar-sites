@@ -445,4 +445,108 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     expect(original.snapshot.extraction).toEqual(repost.snapshot.extraction);
     expect(original.snapshot.itemId).not.toBe(repost.snapshot.itemId);
   });
+
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 B4 discovers and extracts live XDS DOM across EN/PL feeds, quotes, standalone status, media-only, and malformed posts", () => {
+    const plugin = createXPlugin();
+    const enDoc = loadFixtureDocument("xds-en-feed.html");
+    const discovered = plugin.discoverItems(enDoc, enDoc);
+    expect(discovered.kind).toBe("Items");
+    if (discovered.kind !== "Items") return;
+
+    expect(discovered.items.map((el) => el.id)).toEqual([
+      "xds-standard",
+      "xds-quote",
+      "xds-show-more",
+      "xds-media-only",
+      "xds-ad-ephemeral",
+      "xds-thread-focal",
+    ]);
+
+    expect(
+      plugin.extractText(requireElement(enDoc, "#xds-standard"), EXTRACTION_BOUNDS),
+    ).toMatchObject({ kind: "Extracted", text: "First XDS synthetic post with #local" });
+    expect(
+      plugin.extractText(requireElement(enDoc, "#xds-quote"), EXTRACTION_BOUNDS),
+    ).toMatchObject({
+      kind: "Extracted",
+      text: "Outer XDS commentary\n---\nQuoted XDS inner post body",
+    });
+    expect(
+      plugin.extractText(requireElement(enDoc, "#xds-show-more"), EXTRACTION_BOUNDS),
+    ).toMatchObject({ kind: "Extracted", text: "Truncated XDS preview body" });
+    expect(plugin.extractText(requireElement(enDoc, "#xds-media-only"), EXTRACTION_BOUNDS)).toEqual(
+      { kind: "EmptyText" },
+    );
+    expect(
+      plugin.extractText(requireElement(enDoc, "#xds-thread-focal"), EXTRACTION_BOUNDS),
+    ).toMatchObject({ kind: "Extracted", text: "Standalone focal post on status view" });
+
+    const plDoc = loadFixtureDocument("xds-pl-feed.html");
+    expect(
+      plugin.extractText(requireElement(plDoc, "#xds-pl-repost"), EXTRACTION_BOUNDS),
+    ).toMatchObject({ kind: "Extracted", text: "Zażółć gęślą jaźń — nowy widok XDS" });
+    expect(
+      plugin.extractText(requireElement(plDoc, "#xds-pl-quote"), EXTRACTION_BOUNDS),
+    ).toMatchObject({
+      kind: "Extracted",
+      text: "Komentarz główny XDS po polsku\n---\nCytowany wpis XDS w środku",
+    });
+
+    const malformedDoc = loadFixtureDocument("xds-malformed.html");
+    expect(
+      plugin.extractText(requireElement(malformedDoc, "#xds-missing-body"), EXTRACTION_BOUNDS),
+    ).toEqual({ kind: "Degraded", reason: "unsupportedMarkup" });
+    expect(
+      plugin.extractText(requireElement(malformedDoc, "#xds-ambiguous-body"), EXTRACTION_BOUNDS),
+    ).toEqual({ kind: "Degraded", reason: "ambiguousStructure" });
+    expect(
+      plugin.extractText(requireElement(malformedDoc, "#xds-plain-article"), EXTRACTION_BOUNDS),
+    ).toEqual({ kind: "Degraded", reason: "unsupportedMarkup" });
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B5 B7 tracks XDS ephemeral promoted cards across media swaps and detects XDS logged-out walls", () => {
+    const plugin = createXPlugin();
+    const enDoc = loadFixtureDocument("xds-en-feed.html");
+    const ad = requireElement(enDoc, "#xds-ad-ephemeral");
+    // Live XDS <article role="none"> elements carry no DOM id attribute.
+    ad.removeAttribute("id");
+
+    const first = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
+    expect(first.kind).toBe("Snapshot");
+    if (first.kind !== "Snapshot") return;
+    expect(first.snapshot.ephemeral).toBe(true);
+
+    // Changing only the avatar image must not trigger a media swap reset; changing the creative must.
+    const avatarImg = ad.querySelector('[data-post-avatar="true"] img');
+    expect(avatarImg).not.toBeNull();
+    avatarImg?.setAttribute("src", "https://media.example.invalid/ad-avatar-refreshed.jpg");
+    const afterAvatarChange = plugin.identifyItem(ad, enDoc);
+    expect(afterAvatarChange).toEqual({
+      kind: "Identity",
+      identity: {
+        itemId: first.snapshot.itemId,
+        contentRevision: first.snapshot.contentRevision,
+        ephemeral: true,
+      },
+    });
+
+    const creativeImg = ad.querySelector("img.ad-creative");
+    expect(creativeImg).not.toBeNull();
+    creativeImg?.setAttribute("src", "https://media.example.invalid/ad-creative-b.jpg");
+    const afterCreativeSwap = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
+    expect(afterCreativeSwap.kind).toBe("Snapshot");
+    if (afterCreativeSwap.kind !== "Snapshot") return;
+    expect(afterCreativeSwap.snapshot.itemId).not.toBe(first.snapshot.itemId);
+    expect(afterCreativeSwap.snapshot.contentRevision).toBe("r1");
+
+    const xdsWall = new DOMParser().parseFromString(
+      '<html><body><main><a href="/i/flow/login">Sign in</a></main></body></html>',
+      "text/html",
+    );
+    expect(plugin.matchesPage(new URL("https://x.com/home"), xdsWall)).toEqual({ kind: "Idle" });
+    expect(plugin.matchesPage(new URL("https://x.com/home"), enDoc)).toEqual({
+      kind: "Supported",
+      view: "home",
+    });
+  });
 });
