@@ -338,7 +338,12 @@ def _check_single_purity_file(repo_root: Path, path: Path, rel: Path, suffix: st
         and rel.parts[2] == "src"
         and rel.parts[3] == "site-document"
     )
-    plugin_root = (repo_root / "plugins" / rel.parts[1]) if rel.parts[0] == "plugins" else None
+    if rel.parts[0] == "plugins":
+        plugin_root: Path | None = repo_root / "plugins" / rel.parts[1]
+    elif len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "site-document-engine":
+        plugin_root = repo_root / "packages" / "site-document-engine"
+    else:
+        plugin_root = None
     label = f"{rel.as_posix()}{suffix}"
     errs = SOURCE_CHECKS.check_file_purity(
         path,

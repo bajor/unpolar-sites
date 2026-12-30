@@ -65,7 +65,7 @@ in R1.
   Vitest (`BDD-01` tests tagged with `@task-<ID>` and `REQ-*` IDs), and
   `fast-check` (`PROP-01`).
 - **Protected paths (`POL-01` / `PKG-01` / `SKL-02`):** `packages/contract/**`,
-  `documents/**`,
+  `packages/site-document-engine/**`, `documents/**`,
   `plugins/**/plugin.json`, `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, `tsconfig*.json`, `eslint.config.*`, `Makefile`,
   `licenses.yaml`, `.github/workflows/**`, `.githooks/**`, `skills.lock.json`,
@@ -78,7 +78,7 @@ in R1.
   (`DIAG-01`), and `ci-gate`.
 - **Releases (`REL-02` on `github.com/bajor/unpolar-sites`):** every
   green merge to `main` changing shipped paths (`packages/contract/**`,
-  `documents/**`, `plugins/**`, `package.json`, `pnpm-lock.yaml`,
+  `packages/site-document-engine/**`, `documents/**`, `plugins/**`, `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, `tsconfig*.json`) tags `vMAJOR.MINOR.0` (`MAJOR` iff
   `packages/contract/VERSION` rose, `MINOR` otherwise; docs-only merges tag
   nothing), packs deterministic `unpolar-sites-v<MAJOR>.<MINOR>.0.tgz` (`pnpm

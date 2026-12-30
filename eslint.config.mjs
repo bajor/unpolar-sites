@@ -60,7 +60,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ["packages/contract/src/**/*.ts", "plugins/*/src/**/*.ts"],
+    files: [
+      "packages/contract/src/**/*.ts",
+      "packages/site-document-engine/src/**/*.ts",
+      "plugins/*/src/**/*.ts",
+    ],
     rules: {
       "no-restricted-globals": ["error", ...FORBIDDEN_PLUGIN_GLOBALS],
       "no-restricted-syntax": [

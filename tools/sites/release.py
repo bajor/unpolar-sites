@@ -39,6 +39,7 @@ VITEST_ACTIVE_CALL_RE = re.compile(
 )
 REQ_TAG_RE = re.compile(r"@(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)")
 CONTRACT_PKG_IMPORT_RE = re.compile(r"""(["'])@unpolar/sites-contract\1""")
+CONTRACT_SUBPATH_IMPORT_RE = re.compile(r"""(["'])@unpolar/sites-contract/site-document\1""")
 FORBIDDEN_PACK_SEGMENTS = frozenset({"tests", "fixtures", "node_modules", "__tests__"})
 
 
@@ -95,9 +96,13 @@ def _copy_dist_tree(src_dist: Path, dst_dist: Path, *, rewrite_contract_import: 
         if rewrite_contract_import and src_file.suffix in {".js", ".mjs", ".ts"}:
             depth = len(rel.parts)
             prefix = "../" * (depth + 2)
+            rewritten = CONTRACT_SUBPATH_IMPORT_RE.sub(
+                rf"\1{prefix}packages/contract/dist/site-document/index.js\1",
+                src_file.read_text(encoding="utf-8"),
+            )
             rewritten = CONTRACT_PKG_IMPORT_RE.sub(
                 rf"\1{prefix}packages/contract/dist/index.js\1",
-                src_file.read_text(encoding="utf-8"),
+                rewritten,
             )
             target.write_text(rewritten, encoding="utf-8")
         else:
@@ -209,6 +214,16 @@ def _copy_root_and_contract_assets(root: Path, stage_dir: Path) -> tuple[bool, l
     return has_site_document, staged_docs
 
 
+def _stage_site_document_engine(root: Path, stage_dir: Path) -> bool:
+    engine_src = root / "packages" / "site-document-engine"
+    if not engine_src.is_dir():
+        return False
+    engine_dst = stage_dir / "packages" / "site-document-engine"
+    engine_dst.mkdir(parents=True, exist_ok=True)
+    _copy_dist_tree(engine_src / "dist", engine_dst / "dist", rewrite_contract_import=True)
+    return True
+
+
 def _write_staged_manifests(
     stage_dir: Path,
     plan: PublishPlan,
@@ -217,6 +232,7 @@ def _write_staged_manifests(
     req_tags: list[str],
     has_site_document: bool,
     staged_docs: list[str],
+    has_engine: bool,
 ) -> None:
     contract_entry = {
         "types": "./packages/contract/dist/index.d.ts",
@@ -256,6 +272,12 @@ def _write_staged_manifests(
         files_list.append("documents")
         for doc_name in staged_docs:
             exports[f"./documents/{doc_name}"] = f"./documents/{doc_name}"
+    if has_engine:
+        files_list.append("packages/site-document-engine")
+        exports["./site-document-engine"] = {
+            "types": "./packages/site-document-engine/dist/index.d.ts",
+            "import": "./packages/site-document-engine/dist/index.js",
+        }
     if plugin_records:
         files_list.append("plugins")
 
@@ -298,12 +320,15 @@ def _validate_packed_entry(norm_name: str, payload: bytes) -> None:
         if pkg_doc.get("devDependencies"):
             raise ReleaseError("REL-02: packed package.json must exclude devDependencies")
     if (
-        norm_name.startswith("package/plugins/")
+        (
+            norm_name.startswith("package/plugins/")
+            or norm_name.startswith("package/packages/site-document-engine/")
+        )
         and norm_name.endswith((".js", ".mjs", ".d.ts"))
         and "@unpolar/sites-contract" in payload.decode("utf-8", errors="replace")
     ):
         raise ReleaseError(
-            f"REL-02: packed plugin file '{norm_name}' contains unresolved @unpolar/sites-contract import"
+            f"REL-02: packed package file '{norm_name}' contains unresolved @unpolar/sites-contract import"
         )
 
 
@@ -372,6 +397,7 @@ def build_release_artifacts(
         pack_dir.mkdir()
 
         has_site_document, staged_docs = _copy_root_and_contract_assets(root, stage_dir)
+        has_engine = _stage_site_document_engine(root, stage_dir)
         plugin_records, plugin_exports = _stage_plugins(root, stage_dir)
         _write_staged_manifests(
             stage_dir,
@@ -381,6 +407,7 @@ def build_release_artifacts(
             req_tags,
             has_site_document,
             staged_docs,
+            has_engine,
         )
 
         pack_proc = subprocess.run(
