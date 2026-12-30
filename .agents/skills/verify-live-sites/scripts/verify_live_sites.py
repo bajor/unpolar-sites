@@ -660,10 +660,14 @@ def _expected_probe_sha_for_commit(
             return None, f"LIVE-01 ({desc.filter_id}): failed to materialize outgoing ref '{ref}': {add.stderr.strip()}"
         try:
             if (wt_dir / "package.json").is_file():
-                nm_src = repo_root / "node_modules"
-                nm_dst = wt_dir / "node_modules"
-                if nm_src.is_dir() and not nm_dst.exists():
-                    nm_dst.symlink_to(nm_src)
+                inst = R.run_cmd(
+                    ["pnpm", "install", "--frozen-lockfile", "--offline"],
+                    wt_dir,
+                    timeout=120,
+                )
+                if inst.returncode != 0:
+                    detail = (inst.stderr or inst.stdout).strip()
+                    return None, f"LIVE-01 ({desc.filter_id}): 'pnpm install --frozen-lockfile --offline' failed in worktree: {detail}"
                 build_err = _ensure_fresh_build(wt_dir, skip_build=False)
                 if build_err is not None:
                     return None, build_err
@@ -756,8 +760,12 @@ def cmd_pre_push(repo_root: Path, args: argparse.Namespace) -> int:
     evidence_dir = Path(args.evidence_dir).resolve() if args.evidence_dir else None
     if only_deletions:
         summary = {"base": resolved_base, "refs": [], "changed_filters": [], "total_errors": 0, "status": "PASS"}
-        _write_evidence(evidence_dir, summary, ["# Verify Live Sites Pre-Push Summary", "", "- Ref deletions only: `PASS`"])
-        print("[pre-push] PASS (ref deletions only)")
+        _write_evidence(
+            evidence_dir,
+            summary,
+            ["# Verify Live Sites Pre-Push Summary", "", "- No outgoing filter commits: `PASS`"],
+        )
+        print("[pre-push] PASS (no outgoing ref updates)")
         return 0
 
     proof_root = R.default_proof_root()
