@@ -119,7 +119,7 @@ export function matchesInstagramPage(url: URL, document: Document): PageMatchRes
   return { kind: "Idle" };
 }
 
-function parseInstagramUrl(href: string): URL | null {
+export function parseInstagramUrl(href: string): URL | null {
   const trimmed = href.trim();
   if (trimmed.length === 0) return null;
   let parsed: URL;
@@ -204,14 +204,11 @@ function containerHasForeignShortcode(container: Element, targetShortcode: strin
   return false;
 }
 
-export function findLivePermalinkContainer(main: ParentNode, document: Document): Element | null {
+function selectFocalCandidate(candidates: readonly Element[], document: Document): Element | null {
   const pathname = readDocumentPathname(document);
-  if (!isPermalinkPathname(pathname)) return null;
-  const focalShortcode = POST_SHORTCODE_RE.exec(pathname)?.[2] ?? null;
-  if (!("children" in main)) return null;
-  const candidates = Array.from(main.children).filter(
-    (child) => !isHiddenElement(child) && isLivePermalinkContainer(child),
-  );
+  const focalShortcode = isPermalinkPathname(pathname)
+    ? (POST_SHORTCODE_RE.exec(pathname)?.[2] ?? null)
+    : null;
   if (focalShortcode !== null) {
     const exact = candidates.find((child) => containerHasShortcode(child, focalShortcode));
     if (exact !== undefined) return exact;
@@ -223,7 +220,28 @@ export function findLivePermalinkContainer(main: ParentNode, document: Document)
   return candidates[0] ?? null;
 }
 
+export function findLivePermalinkContainer(main: ParentNode, document: Document): Element | null {
+  if (!isPermalinkPathname(readDocumentPathname(document)) || !("children" in main)) return null;
+  const candidates = Array.from(main.children).filter(
+    (child) => !isHiddenElement(child) && isLivePermalinkContainer(child),
+  );
+  return selectFocalCandidate(candidates, document);
+}
+
+function findLivePostInDialog(dialog: Element, document: Document): Element | null {
+  const candidates = keepOutermost(
+    Array.from(dialog.querySelectorAll("div")).filter(
+      (el) => !isHiddenElement(el) && isLivePermalinkContainer(el),
+    ),
+  );
+  return candidates.length === 0 ? null : selectFocalCandidate(candidates, document);
+}
+
 export function isFocalLivePermalinkContainer(item: Element, document: Document): boolean {
+  const activeDialog = findActivePostDialog(document);
+  if (activeDialog !== null && findLivePostInDialog(activeDialog, document) === item) {
+    return true;
+  }
   const main = document.querySelector('main, [role="main"]');
   return main !== null && findLivePermalinkContainer(main, document) === item;
 }
@@ -310,7 +328,12 @@ function findActivePostDialog(document: Document): Element | null {
   for (let i = dialogs.length - 1; i >= 0; i -= 1) {
     const dialog = dialogs[i];
     if (dialog === undefined || isHiddenElement(dialog)) continue;
-    if (dialog.querySelector('article, a[href*="/c/"]') !== null) return dialog;
+    if (
+      dialog.querySelector('article, a[href*="/c/"]') !== null ||
+      findLivePostInDialog(dialog, document) !== null
+    ) {
+      return dialog;
+    }
   }
   return null;
 }
@@ -325,8 +348,11 @@ export function discoverInstagramItems(
       const dialogArticles = Array.from(activeDialog.querySelectorAll("article")).filter(
         (el) => !isHiddenElement(el) && el.parentElement?.closest("article") == null,
       );
+      const liveDialogPost =
+        dialogArticles.length === 0 ? findLivePostInDialog(activeDialog, document) : null;
+      const dialogPosts = liveDialogPost !== null ? [liveDialogPost] : dialogArticles;
       const dialogComments = discoverInstagramComments(activeDialog);
-      const items = [...dialogArticles, ...dialogComments];
+      const items = [...dialogPosts, ...dialogComments];
       if (items.length > 0) return { kind: "Items", items };
     }
   }
@@ -480,11 +506,12 @@ function resolveCaptionFromTime(timeEl: Element, item: Element): Element | null 
   const anchor = timeEl.closest("a") ?? timeEl;
   let current = anchor.parentElement;
   for (let depth = 0; depth < 6 && current !== null && current !== item; depth += 1) {
+    if (isInsideExcludedContainer(current, item)) break;
     if (current.querySelector('a[href*="/c/"], section') !== null) break;
     const scopeEl = current;
     const candidates = keepOutermost(
       Array.from(scopeEl.querySelectorAll('[dir="auto"]')).filter(
-        (el) => !isInsideExcludedContainer(el, scopeEl),
+        (el) => !isInsideExcludedContainer(el, item),
       ),
     );
     if (candidates.length === 1) return candidates[0] ?? null;
