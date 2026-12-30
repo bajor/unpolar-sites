@@ -175,7 +175,12 @@ def check_lint_and_size(
 
 def _is_purity_target(rel: Path) -> bool:
     parts = rel.parts
-    if len(parts) >= 3 and parts[0] == "packages" and parts[1] == "contract" and parts[2] == "src":
+    if (
+        len(parts) >= 3
+        and parts[0] == "packages"
+        and parts[1] in {"contract", "site-document-engine"}
+        and parts[2] == "src"
+    ):
         return True
     return len(parts) >= 3 and parts[0] == "plugins" and parts[2] == "src"
 
@@ -262,7 +267,7 @@ def check_file_purity(
                 errors.append(
                     f"DEP-01: {label}: {pkg_label} must have zero external imports (found '{specifier}')"
                 )
-            elif specifier != "@unpolar/sites-contract":
+            elif specifier not in {"@unpolar/sites-contract", "@unpolar/sites-contract/site-document"}:
                 errors.append(
                     f"DEP-01: {label}: site plugin may import only '@unpolar/sites-contract' (found '{specifier}')"
                 )
@@ -286,6 +291,12 @@ def check_file_purity(
 def _resolve_plugin_root(root: Path, rel: Path) -> Path | None:
     if len(rel.parts) >= 2 and rel.parts[0] == "plugins":
         return root / "plugins" / rel.parts[1]
+    if (
+        len(rel.parts) >= 2
+        and rel.parts[0] == "packages"
+        and rel.parts[1] == "site-document-engine"
+    ):
+        return root / "packages" / "site-document-engine"
     return None
 
 

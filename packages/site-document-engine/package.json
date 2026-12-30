@@ -1,0 +1,22 @@
+{
+  "name": "@unpolar/site-document-engine",
+  "version": "2.0.0",
+  "description": "Bundled SitePlugin interpreter for validated declarative format: 1 site documents",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@unpolar/sites-contract": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

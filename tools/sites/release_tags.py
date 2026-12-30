@@ -11,6 +11,7 @@ from .git_utils import match_glob, run_git
 
 SHIPPED_PATH_PATTERNS: tuple[str, ...] = (
     "packages/contract/**",
+    "packages/site-document-engine/**",
     "documents/**",
     "LICENSES/**",
     "plugins/**",

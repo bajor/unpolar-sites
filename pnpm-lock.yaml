@@ -38,6 +38,12 @@ importers:
 
   packages/contract: {}
 
+  packages/site-document-engine:
+    dependencies:
+      '@unpolar/sites-contract':
+        specifier: workspace:*
+        version: link:../contract
+
   plugins/instagram:
     dependencies:
       '@unpolar/sites-contract':
