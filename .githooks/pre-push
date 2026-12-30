@@ -37,8 +37,12 @@ python3 "$REPO_ROOT/.agents/skills/verify-sites-contract/scripts/verify_sites_co
 python3 "$REPO_ROOT/.agents/skills/verify-performance-sync/scripts/verify_performance_sync.py" all \
   --branch-safe --evidence-dir "$PROOF_BASE/verify-performance-sync-sites-proof" </dev/null
 
+EMPTY_REF_FLAG=""
+if [ "${UNPOLAR_PRE_PUSH_WRAPPER_V:-0}" = "2" ]; then
+  EMPTY_REF_FLAG="--allow-empty-ref-updates"
+fi
 python3 "$REPO_ROOT/.agents/skills/verify-live-sites/scripts/verify_live_sites.py" pre-push \
-  --stdin-ref-updates --evidence-dir "$PROOF_BASE/verify-live-sites-proof" <"$REF_UPDATES_FILE"
+  --stdin-ref-updates $EMPTY_REF_FLAG --evidence-dir "$PROOF_BASE/verify-live-sites-proof" <"$REF_UPDATES_FILE"
 
 if [ "${UNPOLAR_HOOK_NO_CHAIN:-0}" != "1" ]; then
   COMMON_HOOK="$GIT_COMMON_PATH/hooks/pre-push"

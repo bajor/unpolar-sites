@@ -420,7 +420,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             self.assertIn("plugin:x", blocked.stderr)
             self.assertIn("document:news-site", blocked.stderr)
 
-            # Empty stdin in --stdin-ref-updates mode must fail closed (outdated wrapper).
+            # Empty stdin without v2 wrapper fails closed; with --allow-empty-ref-updates (v2 up-to-date push) passes.
             empty_stdin_fail = _run_verifier(
                 "--repo-root",
                 str(repo),
@@ -431,6 +431,16 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             )
             self.assertNotEqual(empty_stdin_fail.returncode, 0)
             self.assertIn("make install-hooks", empty_stdin_fail.stderr)
+            empty_stdin_v2_ok = _run_verifier(
+                "--repo-root",
+                str(repo),
+                "pre-push",
+                "--stdin-ref-updates",
+                "--allow-empty-ref-updates",
+                proof_dir=proof_dir,
+                stdin_text="",
+            )
+            self.assertEqual(empty_stdin_v2_ok.returncode, 0, empty_stdin_v2_ok.stderr)
 
             # Checking out a clean branch while pushing feature_sha via stdin must still block.
             assert _git(repo, "checkout", "-b", "clean-branch", "origin/main").returncode == 0
@@ -478,6 +488,38 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             )
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
             self.assertIn("2 live filter(s) verified", passed.stdout)
+
+            # Pushing two distinct branch tips with different plugin:x trees must verify each tip against its own build.
+            assert _git(repo, "checkout", "-b", "branch-b", "origin/main").returncode == 0
+            (repo / "plugins/x/src/index.ts").write_text("export const x = 99;\n", encoding="utf-8")
+            (repo / "plugins/x/dist/index.js").write_text("export function createXPlugin() { return { v: 99 }; }\n", encoding="utf-8")
+            assert _git(repo, "add", "plugins/x/src/index.ts", "plugins/x/dist/index.js").returncode == 0
+            assert _git(repo, "commit", "-m", "branch-b edit x").returncode == 0
+            branch_b_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+            branch_b_tree_sha = _compute_tree_sha(repo, "plugin:x", ref=branch_b_sha)
+            branch_b_probe_sha = _compute_probe_sha(repo, "plugin:x")
+            _write_receipt(
+                proof_dir,
+                filter_id="plugin:x",
+                tree_sha=branch_b_tree_sha,
+                probe_sha=branch_b_probe_sha,
+                url_host="x.com",
+                surfaces=("feed", "thread"),
+            )
+            multi_stdin = (
+                f"refs/heads/main {feature_sha} refs/heads/main {'0' * 40}\n"
+                f"refs/heads/branch-b {branch_b_sha} refs/heads/branch-b {'0' * 40}\n"
+            )
+            multi_ok = _run_verifier(
+                "--repo-root",
+                str(repo),
+                "pre-push",
+                "--stdin-ref-updates",
+                proof_dir=proof_dir,
+                stdin_text=multi_stdin,
+            )
+            self.assertEqual(multi_ok.returncode, 0, multi_ok.stdout + multi_ok.stderr)
+            assert _git(repo, "checkout", "main").returncode == 0
 
             # Removing compiled dist/ must fail closed rather than trusting the receipt's own hash.
             (repo / "plugins/x/dist/index.js").unlink()
@@ -626,7 +668,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             self.assertNotEqual(stale_proc.returncode, 0)
             self.assertIn("proof is stale", stale_proc.stderr)
 
-            # Malformed simctl device records must fail closed.
+            # Malformed or unrecognized simctl device records must fail closed.
             sys.path.insert(0, str(SCRIPT_PATH.parent))
             try:
                 import live_rules
@@ -634,6 +676,11 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 _, sim_err = live_rules.parse_simctl_booted_payload({"devices": {"ios": [{"name": "iPad"}]}})
                 self.assertIsNotNone(sim_err)
                 self.assertIn("missing state", sim_err or "")
+                _, unk_err = live_rules.parse_simctl_booted_payload(
+                    {"devices": {"ios": [{"name": "iPad", "state": "Unknown"}]}}
+                )
+                self.assertIsNotNone(unk_err)
+                self.assertIn("unrecognized simulator state", unk_err or "")
             finally:
                 sys.path.pop(0)
 
@@ -787,6 +834,28 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             clean_res = json.loads(clean_run.stdout)
             self.assertTrue(clean_res["pass"], f"separate byline must not false-positive: {clean_res}")
             self.assertEqual(clean_res["summary"]["author_chrome_leak_count"], 0)
+
+            # Normalized whitespace in overlapping byline ("Author  Name" -> "Author Name") must still be caught.
+            ws_byline_html = (
+                "<main>"
+                '<article class="thread"><h2 class="thread-title">Topic</h2>'
+                '<div class="thread-excerpt">Discussion <span class="byline">Author   Name</span></div></article>'
+                '<li class="comment"><div class="comment-body">Clean comment</div></li>'
+                "</main>"
+            )
+            ws_harness = byline_harness.replace(json.dumps(byline_html), json.dumps(ws_byline_html))
+            ws_run = subprocess.run(
+                ["node", "--input-type=module", "-e", ws_harness],
+                cwd=REPO_ROOT,
+                env=_clean_env(),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ws_run.returncode, 0, ws_run.stderr)
+            ws_res = json.loads(ws_run.stdout)
+            self.assertFalse(ws_res["pass"], f"normalized whitespace byline leak must fail: {ws_res}")
+            self.assertGreaterEqual(ws_res["summary"]["author_chrome_leak_count"], 1)
 
 
 if __name__ == "__main__":
