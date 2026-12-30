@@ -14,6 +14,7 @@ import {
   inspectInstagramStructure,
   isFocalLivePermalinkContainer,
   isInstagramCommentContainer,
+  parseInstagramUrl,
   readDocumentPathname,
 } from "./extraction.js";
 
@@ -67,13 +68,9 @@ interface SessionState {
 }
 
 function parsePermalinkHref(href: string): PermalinkRef | null {
-  let pathname: string;
-  try {
-    pathname = new URL(href.trim(), "https://www.instagram.com").pathname;
-  } catch {
-    return null;
-  }
-  const match = PERMALINK_HREF_RE.exec(pathname);
+  const parsed = parseInstagramUrl(href);
+  if (parsed === null) return null;
+  const match = PERMALINK_HREF_RE.exec(parsed.pathname);
   const kind = match?.[1];
   const shortcode = match?.[2];
   return (kind === "p" || kind === "reel") && shortcode !== undefined ? { kind, shortcode } : null;

@@ -751,4 +751,73 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       expect(insideMainHidden.items.map((el) => el.id)).toEqual(["ig-background-home-post"]);
     }
   });
+
+  it.each([
+    [
+      "header location (EN)",
+      '<header><div><a href="/p/PERM1/"><time datetime="2026-12-30T08:00:00Z">2h</time></a><span dir="auto">Warsaw, Poland</span></div></header><img src="https://media.example.invalid/p.jpg" alt="" /><section><button type="button">Like</button></section>',
+    ],
+    [
+      "header location (PL)",
+      '<header><div><a href="/p/PERM1/"><time datetime="2026-12-30T08:00:00Z">2 godz.</time></a><span dir="auto">Kraków, Polska</span></div></header><img src="https://media.example.invalid/p.jpg" alt="" /><section><button type="button">Lubię to</button></section>',
+    ],
+    [
+      "engagement section likes (EN)",
+      '<img src="https://media.example.invalid/p.jpg" alt="" /><section><button type="button">Like</button><div><time datetime="2026-12-30T08:00:00Z">2h</time><span dir="auto">Liked by <a href="/synth_liker/">synth_liker</a> and others</span></div></section>',
+    ],
+    [
+      "engagement section likes (PL)",
+      '<img src="https://media.example.invalid/p.jpg" alt="" /><section><button type="button">Lubię to</button><div><time datetime="2026-12-30T08:00:00Z">2 godz.</time><span dir="auto">Lubią to <a href="/synth_liker/">synth_liker</a> i inni</span></div></section>',
+    ],
+  ] as const)(
+    "@task-045 @REQ-NO-COLLECTION A1 does not leak %s into captionless live permalink extraction",
+    (_label, innerHtml) => {
+      const plugin = createInstagramPlugin();
+      const doc = document.implementation.createHTMLDocument("perm");
+      const card = doc.createElement("div");
+      card.innerHTML = innerHtml;
+      doc.body.appendChild(card);
+
+      expect(plugin.extractText(card, EXTRACTION_BOUNDS)).toEqual({ kind: "EmptyText" });
+    },
+  );
+
+  it("@task-045 @REQ-SITE-CHOICE B5 rejects off-host and non-HTTPS post permalink hrefs for canonical identity", () => {
+    const plugin = createInstagramPlugin();
+    const doc = loadFixtureDocument("live-home-en.html");
+    const ad = requireElement(doc, "#ig-live-home-ad");
+    const evilLink = doc.createElement("a");
+    evilLink.setAttribute("href", "https://evil.example/p/EVIL123/");
+    evilLink.innerHTML = '<time datetime="2026-12-30T08:00:00Z">1h</time>';
+    ad.appendChild(evilLink);
+
+    const idResult = plugin.identifyItem(ad, doc);
+    expect(idResult.kind).toBe("Identity");
+    if (idResult.kind === "Identity") {
+      expect(idResult.identity.ephemeral).toBe(true);
+      expect(idResult.identity.itemId).not.toContain("EVIL123");
+    }
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B1 discovers a live articleless post modal without comments instead of background feed", () => {
+    const plugin = createInstagramPlugin();
+    const doc = document.implementation.createHTMLDocument("dialog");
+    doc.body.innerHTML = `
+      <main><article id="bg-home"><img src="https://media.example.invalid/bg.jpg" alt="" /></article></main>
+      <div role="dialog" aria-modal="true">
+        <div id="dialog-live-post">
+          <div><img src="https://media.example.invalid/modal.jpg" alt="" /></div>
+          <div>
+            <div><span dir="auto"><a href="/synth_author/">synth_author</a><span><time>1h</time></span><span>Dialog caption without article</span></span></div>
+            <section><button type="button">Like</button></section>
+          </div>
+        </div>
+      </div>`;
+
+    const discovered = plugin.discoverItems(doc, doc);
+    expect(discovered.kind).toBe("Items");
+    if (discovered.kind === "Items") {
+      expect(discovered.items.map((el) => el.id)).toEqual(["dialog-live-post"]);
+    }
+  });
 });
