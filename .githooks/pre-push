@@ -6,6 +6,10 @@ if [ "$(git config --get core.hooksPath 2>/dev/null || true)" = ".githooks" ]; t
   echo "ERROR: git core.hooksPath is set to .githooks; unset it and run make install-hooks" >&2
   exit 1
 fi
+if [ "${UNPOLAR_HOOK_NO_CHAIN:-0}" = "1" ] && [ "${UNPOLAR_PRE_PUSH_WRAPPER_V:-0}" != "2" ]; then
+  echo "ERROR: installed .git/hooks/pre-push wrapper is outdated (strips git ref updates); run 'make install-hooks' to upgrade it" >&2
+  exit 1
+fi
 
 REF_UPDATES_FILE="$(mktemp "${TMPDIR:-/tmp}/unpolar-pre-push-refs.XXXXXX")"
 trap 'rm -f "$REF_UPDATES_FILE"' EXIT

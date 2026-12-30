@@ -94,6 +94,10 @@ PROBE_SUMMARY_KEYS = frozenset(
     }
 )
 SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+SAFE_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+ALLOWED_UA_FAMILIES = frozenset({"safari-webkit", "webkit-other", "non-webkit"})
+ALLOWED_MATCH_KINDS = frozenset({"Supported", "Idle", "Unsupported"})
+ALLOWED_DISCOVERY_KINDS = frozenset({"Items", "Degraded"})
 
 
 @dataclass(frozen=True)
@@ -404,17 +408,18 @@ def detect_changed_filters(
 
 
 def detect_booted_simulators(repo_root: Path) -> tuple[list[str], str | None]:
-    """Return names of any currently booted iOS/iPadOS simulators via xcrun simctl."""
+    """Return names of any currently booted iOS/iPadOS simulators via xcrun simctl (fail-closed)."""
     proc = run_cmd(["xcrun", "simctl", "list", "devices", "booted", "--json"], repo_root, timeout=15)
     if proc.returncode != 0:
-        return [], None
+        detail = (proc.stderr or proc.stdout).strip()
+        return [], f"xcrun simctl failed (cannot confirm zero booted simulators): {detail or f'exit {proc.returncode}'}"
     try:
         payload = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        return [], None
-    devices_map = payload.get("devices", {})
+    except json.JSONDecodeError as exc:
+        return [], f"xcrun simctl returned invalid JSON (cannot confirm zero booted simulators): {exc}"
+    devices_map = payload.get("devices")
     if not isinstance(devices_map, dict):
-        return [], None
+        return [], "xcrun simctl JSON missing devices map (cannot confirm zero booted simulators)"
     booted: list[str] = []
     for runtime_devices in devices_map.values():
         if not isinstance(runtime_devices, list):
@@ -503,8 +508,78 @@ def _validate_count_map(raw: Any, label: str) -> tuple[dict[str, int], list[str]
     return clean, errors
 
 
+def _is_int_in_range(value: Any, low: int, high: int) -> bool:
+    return type(value) is int and low <= value <= high
+
+
+def _validate_runtime_fields(runtime: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+    errors: list[str] = []
+    ua_family = runtime.get("user_agent_family")
+    if ua_family not in ALLOWED_UA_FAMILIES:
+        errors.append(f"LIVE-01: runtime.user_agent_family invalid: {ua_family!r}")
+    is_mobile = runtime.get("is_mobile_ua")
+    if type(is_mobile) is not bool:
+        errors.append("LIVE-01: runtime.is_mobile_ua must be a boolean")
+    has_touch = runtime.get("has_touch_events", False)
+    if type(has_touch) is not bool:
+        errors.append("LIVE-01: runtime.has_touch_events must be a boolean")
+    for int_field, limit in (("max_touch_points", 64), ("viewport_width", 20000), ("viewport_height", 20000)):
+        if not _is_int_in_range(runtime.get(int_field), 0, limit):
+            errors.append(f"LIVE-01: runtime.{int_field} must be an integer in 0..{limit}")
+    dpr = runtime.get("device_pixel_ratio")
+    if isinstance(dpr, bool) or not isinstance(dpr, (int, float)) or not (0 < float(dpr) <= 16.0):
+        errors.append("LIVE-01: runtime.device_pixel_ratio must be a number in (0, 16]")
+    if errors:
+        return None, errors
+    return {
+        "user_agent_family": ua_family,
+        "is_mobile_ua": is_mobile,
+        "has_touch_events": has_touch,
+        "max_touch_points": runtime["max_touch_points"],
+        "viewport_width": runtime["viewport_width"],
+        "viewport_height": runtime["viewport_height"],
+        "device_pixel_ratio": float(dpr),
+    }, []
+
+
+def _validate_summary_fields(summary: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
+    errors: list[str] = []
+    int_fields = (
+        "extracted_count",
+        "empty_text_count",
+        "comment_item_count",
+        "degraded_count",
+        "author_chrome_leak_count",
+        "anchors_degraded_count",
+        "revision_unstable_count",
+        "bounds_exceeded_count",
+        "canonical_identity_count",
+        "ephemeral_identity_count",
+    )
+    counts: dict[str, int] = {}
+    for field_name in int_fields:
+        val = summary.get(field_name, 0 if field_name == "comment_item_count" else None)
+        if not _is_int_in_range(val, 0, 100000):
+            errors.append(f"LIVE-01: summary.{field_name} must be an integer in 0..100000")
+        else:
+            counts[field_name] = val
+    degraded_reasons, dr_errs = _validate_count_map(summary.get("degraded_reasons"), "summary.degraded_reasons")
+    leak_signals, ls_errs = _validate_count_map(
+        summary.get("author_chrome_leak_signals"), "summary.author_chrome_leak_signals"
+    )
+    errors.extend(dr_errs)
+    errors.extend(ls_errs)
+    if errors:
+        return None, errors
+    return {
+        **counts,
+        "degraded_reasons": degraded_reasons,
+        "author_chrome_leak_signals": leak_signals,
+    }, []
+
+
 def sanitize_probe_result(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
-    """Enforce an allowlisted schema on imported probe JSON and return a sanitized projection."""
+    """Enforce a strict allowlisted schema and value types on probe JSON before persistence."""
     if not isinstance(raw, dict):
         return None, ["LIVE-01: probe payload must be a JSON object"]
     errors: list[str] = []
@@ -529,56 +604,72 @@ def sanitize_probe_result(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
         if extra:
             errors.append(f"LIVE-01: unexpected field(s) in probe.{name}: {', '.join(extra)}")
 
+    schema_ver = raw.get("schema_version")
+    if schema_ver != 1 or type(schema_ver) is not int:
+        errors.append("LIVE-01: probe.schema_version must be integer 1")
+    filter_id = raw.get("filter_id")
+    if not isinstance(filter_id, str) or not SAFE_TOKEN_RE.match(filter_id):
+        errors.append("LIVE-01: probe.filter_id must be a safe identifier token")
+    surface = raw.get("surface")
+    if not isinstance(surface, str) or not SAFE_TOKEN_RE.match(surface):
+        errors.append("LIVE-01: probe.surface must be a safe identifier token")
+    nonce = raw.get("nonce")
+    if not isinstance(nonce, str) or not NONCE_HEX_RE.match(nonce):
+        errors.append("LIVE-01: probe.nonce must be a 32-char lowercase hex string")
+    probe_sha = raw.get("probe_sha256")
+    if not isinstance(probe_sha, str) or not SHA256_HEX_RE.match(probe_sha):
+        errors.append("LIVE-01: probe.probe_sha256 must be a 64-char lowercase hex SHA-256")
+    url_host = raw.get("url_host")
+    if not isinstance(url_host, str) or not SAFE_HOST_RE.match(url_host):
+        errors.append("LIVE-01: probe.url_host must be a valid lowercase DNS hostname")
+    passed = raw.get("pass")
+    if type(passed) is not bool:
+        errors.append("LIVE-01: probe.pass must be a boolean")
     failures_raw = raw.get("failures")
     if not isinstance(failures_raw, list) or any(not isinstance(x, str) or len(x) > 160 for x in failures_raw):
         errors.append("LIVE-01: probe.failures must be a list of short strings")
+    elif passed is True and failures_raw:
+        errors.append("LIVE-01: probe.failures must be empty when probe.pass is true")
 
     if errors or not isinstance(runtime, dict) or not isinstance(match, dict) or not isinstance(discovery, dict) or not isinstance(summary, dict):
         return None, errors
 
-    degraded_reasons, dr_errs = _validate_count_map(summary.get("degraded_reasons"), "summary.degraded_reasons")
-    leak_signals, ls_errs = _validate_count_map(summary.get("author_chrome_leak_signals"), "summary.author_chrome_leak_signals")
-    errors.extend(dr_errs)
-    errors.extend(ls_errs)
-    if errors:
+    clean_runtime, rt_errs = _validate_runtime_fields(runtime)
+    clean_summary, sum_errs = _validate_summary_fields(summary)
+    errors.extend(rt_errs)
+    errors.extend(sum_errs)
+
+    match_kind = match.get("kind")
+    match_view = match.get("view")
+    if match_kind not in ALLOWED_MATCH_KINDS:
+        errors.append(f"LIVE-01: probe.match.kind invalid: {match_kind!r}")
+    if match_view is not None and (not isinstance(match_view, str) or not SAFE_TOKEN_RE.match(match_view)):
+        errors.append("LIVE-01: probe.match.view must be null or a safe token")
+
+    disc_kind = discovery.get("kind")
+    disc_count = discovery.get("item_count")
+    if disc_kind not in ALLOWED_DISCOVERY_KINDS:
+        errors.append(f"LIVE-01: probe.discovery.kind invalid: {disc_kind!r}")
+    if not _is_int_in_range(disc_count, 0, 100000):
+        errors.append("LIVE-01: probe.discovery.item_count must be an integer in 0..100000")
+
+    if errors or clean_runtime is None or clean_summary is None:
         return None, errors
 
-    projected: dict[str, Any] = {
-        "schema_version": raw.get("schema_version"),
-        "filter_id": raw.get("filter_id"),
-        "surface": raw.get("surface"),
-        "nonce": raw.get("nonce"),
-        "probe_sha256": raw.get("probe_sha256"),
-        "url_host": raw.get("url_host"),
-        "runtime": {
-            "user_agent_family": runtime.get("user_agent_family"),
-            "is_mobile_ua": bool(runtime.get("is_mobile_ua")),
-            "has_touch_events": bool(runtime.get("has_touch_events", runtime.get("max_touch_points", 0) > 0)),
-            "max_touch_points": runtime.get("max_touch_points"),
-            "viewport_width": runtime.get("viewport_width"),
-            "viewport_height": runtime.get("viewport_height"),
-            "device_pixel_ratio": runtime.get("device_pixel_ratio"),
-        },
-        "match": {"kind": match.get("kind"), "view": match.get("view")},
-        "discovery": {"kind": discovery.get("kind"), "item_count": discovery.get("item_count")},
-        "summary": {
-            "extracted_count": summary.get("extracted_count"),
-            "empty_text_count": summary.get("empty_text_count"),
-            "comment_item_count": summary.get("comment_item_count", 0),
-            "degraded_count": summary.get("degraded_count"),
-            "degraded_reasons": degraded_reasons,
-            "author_chrome_leak_count": summary.get("author_chrome_leak_count"),
-            "author_chrome_leak_signals": leak_signals,
-            "anchors_degraded_count": summary.get("anchors_degraded_count"),
-            "revision_unstable_count": summary.get("revision_unstable_count"),
-            "bounds_exceeded_count": summary.get("bounds_exceeded_count"),
-            "canonical_identity_count": summary.get("canonical_identity_count"),
-            "ephemeral_identity_count": summary.get("ephemeral_identity_count"),
-        },
-        "pass": raw.get("pass"),
+    return {
+        "schema_version": 1,
+        "filter_id": filter_id,
+        "surface": surface,
+        "nonce": nonce,
+        "probe_sha256": probe_sha,
+        "url_host": url_host,
+        "runtime": clean_runtime,
+        "match": {"kind": match_kind, "view": match_view},
+        "discovery": {"kind": disc_kind, "item_count": disc_count},
+        "summary": clean_summary,
+        "pass": passed,
         "failures": list(failures_raw),
-    }
-    return projected, []
+    }, []
 
 
 def _allowed_hosts_for_filter(desc: FilterDescriptor) -> set[str]:

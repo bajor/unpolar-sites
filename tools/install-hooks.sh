@@ -36,7 +36,7 @@ if [ ! -t 0 ]; then
 fi
 
 if [ -x "$REPO_ROOT/.githooks/pre-push" ]; then
-  UNPOLAR_HOOK_NO_CHAIN=1 "$REPO_ROOT/.githooks/pre-push" "$@" <"$STDIN_TMP"
+  UNPOLAR_HOOK_NO_CHAIN=1 UNPOLAR_PRE_PUSH_WRAPPER_V=2 "$REPO_ROOT/.githooks/pre-push" "$@" <"$STDIN_TMP"
 fi
 
 if [ -z "${ENTIRE_CHAINING_PRE_PUSH:-}" ] && [ $# -ge 1 ] && command -v entire >/dev/null 2>&1; then
