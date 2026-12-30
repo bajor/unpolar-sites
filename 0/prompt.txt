@@ -1,0 +1,5 @@
+dodaj skill werysukacyjny do tego repo i prepush hoook gdzie sprawdiz na fizycznym urzadzeniu na mobile i web/desktop czy dany filtr dzial ktory dodajejsz kub zmieniasz  mandstkry
+
+---
+
+commit to main push merge
