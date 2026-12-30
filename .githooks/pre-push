@@ -7,8 +7,14 @@ if [ "$(git config --get core.hooksPath 2>/dev/null || true)" = ".githooks" ]; t
   exit 1
 fi
 
+REF_UPDATES_FILE="$(mktemp "${TMPDIR:-/tmp}/unpolar-pre-push-refs.XXXXXX")"
+trap 'rm -f "$REF_UPDATES_FILE"' EXIT
+if [ ! -t 0 ]; then
+  cat > "$REF_UPDATES_FILE"
+fi
+
 cd "$REPO_ROOT"
-make check
+make check </dev/null
 
 GIT_DIR_PATH="$(git rev-parse --git-dir)"
 GIT_COMMON_PATH="$(git rev-parse --git-common-dir)"
@@ -28,11 +34,11 @@ python3 "$REPO_ROOT/.agents/skills/verify-performance-sync/scripts/verify_perfor
   --branch-safe --evidence-dir "$PROOF_BASE/verify-performance-sync-sites-proof" </dev/null
 
 python3 "$REPO_ROOT/.agents/skills/verify-live-sites/scripts/verify_live_sites.py" pre-push \
-  --evidence-dir "$PROOF_BASE/verify-live-sites-proof" </dev/null
+  --stdin-ref-updates --evidence-dir "$PROOF_BASE/verify-live-sites-proof" <"$REF_UPDATES_FILE"
 
 if [ "${UNPOLAR_HOOK_NO_CHAIN:-0}" != "1" ]; then
   COMMON_HOOK="$GIT_COMMON_PATH/hooks/pre-push"
   if [ -x "$COMMON_HOOK" ] && grep -q '^# Entire CLI hooks' "$COMMON_HOOK" 2>/dev/null; then
-    exec "$COMMON_HOOK" "$@"
+    "$COMMON_HOOK" "$@" <"$REF_UPDATES_FILE"
   fi
 fi

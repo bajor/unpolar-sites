@@ -3,8 +3,9 @@
  * Build a deterministic, self-contained live Safari probe bundle for a bundled
  * site plugin (plugin:<site>) or declarative site document (document:<slug>).
  *
- * Uses only Node.js built-ins and the workspace's existing TypeScript compiler
- * API so zero new dependencies are introduced (LIC-01).
+ * Uses only Node.js built-ins, the workspace's TypeScript compiler API, and the
+ * compiled @unpolar/sites-contract site-document validator (zero new deps,
+ * zero dynamic imports).
  */
 
 import { createHash } from "node:crypto";
@@ -12,6 +13,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import {
+  parsePublicSuffixList,
+  validateSiteDocument,
+} from "../../../../packages/contract/dist/site-document/index.js";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = resolve(SCRIPT_DIR, "../../../..");
@@ -173,7 +178,7 @@ function buildMinimalPslSubset(fullPslText, matchPatterns) {
   return `${kept.join("\n")}\n`;
 }
 
-async function loadFilterSpec(repoRoot, filterId) {
+function loadFilterSpec(repoRoot, filterId) {
   if (filterId.startsWith("plugin:")) {
     const siteName = filterId.slice("plugin:".length);
     const manifestPath = join(repoRoot, "plugins", siteName, "plugin.json");
@@ -202,13 +207,8 @@ async function loadFilterSpec(repoRoot, filterId) {
     const rawDoc = readFileSync(docPath, "utf8");
     const pslPath = join(repoRoot, "packages/contract/data/public_suffix_list.dat");
     const fullPslText = readFileSync(pslPath, "utf8");
-    const validatorMod = await import(
-      new URL(
-        `file://${join(repoRoot, "packages/contract/dist/site-document/index.js")}`,
-      )
-    );
-    const fullPsl = validatorMod.parsePublicSuffixList(fullPslText);
-    const validation = validatorMod.validateSiteDocument(
+    const fullPsl = parsePublicSuffixList(fullPslText);
+    const validation = validateSiteDocument(
       new TextEncoder().encode(rawDoc),
       fullPsl,
     );
@@ -282,26 +282,48 @@ function renderProbeRunnerCode(spec) {
   if (!built.ok) throw new Error("SiteDocument engine rejected document: " + built.error.message);
   const plugin = built.plugin;`;
 
-  return `function __detectChromeLeaks(item, text, filterId) {
+  return `const HARD_MAX_CHARS = 1200;
+const HARD_MAX_UTF8_BYTES = 2400;
+
+function __detectChromeLeaks(item, text, filterId) {
   const signals = [];
   if (filterId === "plugin:x") {
     const userName = item.querySelector('[data-testid="User-Name"]');
     if (userName) {
-      const handle = (userName.textContent || "").match(/@[A-Za-z0-9_]{2,}/);
+      const rawName = (userName.textContent || "").trim();
+      const handle = rawName.match(/@[A-Za-z0-9_]{2,}/);
       if (handle && text.includes(handle[0])) signals.push("author_handle");
+      const displaySpan = Array.from(userName.querySelectorAll("span")).find((el) => {
+        const t = (el.textContent || "").trim();
+        return t.length >= 4 && !t.startsWith("@") && !/^\\d+[smhdw]$/.test(t) && el.children.length === 0;
+      });
+      if (displaySpan) {
+        const displayName = (displaySpan.textContent || "").trim();
+        if (text === displayName || text.startsWith(displayName + " ") || text.startsWith(displayName + "\\n")) {
+          signals.push("author_display_name");
+        }
+      }
+    }
+    const avatar = item.querySelector("[data-post-avatar]");
+    if (avatar && avatar.parentElement) {
+      for (const link of Array.from(avatar.parentElement.querySelectorAll("a[href]"))) {
+        const lbl = (link.textContent || "").trim();
+        if (lbl.startsWith("@") && lbl.length >= 3 && text.includes(lbl)) {
+          signals.push("xds_author_handle");
+          break;
+        }
+      }
     }
     const socialCtx = item.querySelector('[data-testid="socialContext"]');
     const socialText = (socialCtx && socialCtx.textContent ? socialCtx.textContent : "").trim();
     if (socialText.length >= 4 && text.includes(socialText)) signals.push("social_context");
     if (/\\bshow more\\b|poka\\u017c wi\\u0119cej/i.test(text)) signals.push("show_more_chrome");
-  }
-  if (filterId === "plugin:instagram") {
+  } else if (filterId === "plugin:instagram") {
     const header = item.querySelector("header");
     if (header) {
-      const headerLinks = Array.from(header.querySelectorAll("a[href]"));
-      for (const link of headerLinks) {
+      for (const link of Array.from(header.querySelectorAll("a[href]"))) {
         const label = (link.textContent || "").trim();
-        if (label.length >= 3 && /^@?[A-Za-z0-9._]+$/.test(label) && text.startsWith(label + " ")) {
+        if (label.length >= 3 && /^@?[A-Za-z0-9._]+$/.test(label) && (text === label || text.startsWith(label + " "))) {
           signals.push("header_author_prefix");
           break;
         }
@@ -310,8 +332,46 @@ function renderProbeRunnerCode(spec) {
     if (/^\\d[\\d,. ]*\\s*(likes?|polubie\\u0144|wy\\u015bwietle\\u0144|views)\\b/i.test(text)) {
       signals.push("engagement_chrome");
     }
+  } else {
+    const authorNodes = item.querySelectorAll('a[rel="author"], [itemprop="author"], [data-author], .author, .username, .byline, header a[href]');
+    for (const node of Array.from(authorNodes)) {
+      const label = (node.textContent || "").trim();
+      if (label.length >= 3 && (text === label || text.startsWith(label + " ") || text.startsWith(label + "\\n"))) {
+        signals.push("author_metadata_leak");
+        break;
+      }
+    }
   }
   return signals;
+}
+
+function __validateSurfaceAlignment(filterId, surface, matchView, commentItemCount) {
+  if (filterId === "plugin:x") {
+    if (surface === "feed" && matchView !== "home") {
+      return "surface 'feed' requires match.view='home' (observed '" + String(matchView) + "')";
+    }
+    if (surface === "thread" && matchView !== "status") {
+      return "surface 'thread' requires match.view='status' (observed '" + String(matchView) + "')";
+    }
+  } else if (filterId === "plugin:instagram") {
+    if (surface === "feed" && matchView !== "home") {
+      return "surface 'feed' requires match.view='home' (observed '" + String(matchView) + "')";
+    }
+    if (surface === "permalink" && matchView !== "permalink") {
+      return "surface 'permalink' requires match.view='permalink' (observed '" + String(matchView) + "')";
+    }
+    if (surface === "comments") {
+      if (matchView !== "permalink" && matchView !== "home") {
+        return "surface 'comments' requires match.view='permalink' or 'home' (observed '" + String(matchView) + "')";
+      }
+      if (commentItemCount < 1) {
+        return "surface 'comments' requires comment_item_count >= 1 (observed 0)";
+      }
+    }
+  } else if (filterId.startsWith("document:") && matchView !== "imported") {
+    return "document filter requires match.view='imported' (observed '" + String(matchView) + "')";
+  }
+  return null;
 }
 
 function __detectRuntime() {
@@ -320,9 +380,11 @@ function __detectRuntime() {
   const isWebKit = /AppleWebKit/i.test(ua);
   const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|FxiOS|Edg/i.test(ua);
   const isMobileUa = /iPad|iPhone|iPod|Mobile/i.test(ua) || (/Macintosh/i.test(ua) && touchPoints > 1);
+  const hasTouch = typeof window !== "undefined" && ("ontouchstart" in window || touchPoints > 0);
   return {
     user_agent_family: isSafari ? "safari-webkit" : (isWebKit ? "webkit-other" : "non-webkit"),
     is_mobile_ua: isMobileUa,
+    has_touch_events: hasTouch,
     max_touch_points: touchPoints,
     viewport_width: typeof window !== "undefined" ? Math.round(window.innerWidth || 0) : 0,
     viewport_height: typeof window !== "undefined" ? Math.round(window.innerHeight || 0) : 0,
@@ -334,6 +396,7 @@ function __runProbe(surface, nonce, probeSha256) {
   const FILTER_ID = ${JSON.stringify(spec.filterId)};
   const contract = __require(${JSON.stringify(spec.contractModuleId)});
   const BOUNDS = contract.EXTRACTION_BOUNDS;
+  const encoder = new TextEncoder();
   ${instantiateBlock}
 
   const pageUrl = new URL(window.location.href);
@@ -342,6 +405,7 @@ function __runProbe(surface, nonce, probeSha256) {
   const summary = {
     extracted_count: 0,
     empty_text_count: 0,
+    comment_item_count: 0,
     degraded_count: 0,
     degraded_reasons: Object.create(null),
     author_chrome_leak_count: 0,
@@ -373,13 +437,23 @@ function __runProbe(surface, nonce, probeSha256) {
         const s = snap.snapshot;
         if (s.ephemeral) summary.ephemeral_identity_count += 1;
         else summary.canonical_identity_count += 1;
+        if (FILTER_ID === "plugin:instagram" && /:c:/.test(s.itemId)) {
+          summary.comment_item_count += 1;
+        }
         const revStable = id2.kind === "Identity" && id2.identity.itemId === s.itemId && id2.identity.contentRevision === s.contentRevision;
         if (!revStable) summary.revision_unstable_count += 1;
         if (s.extraction.kind === "EmptyText") {
           summary.empty_text_count += 1;
         } else if (s.extraction.kind === "Extracted") {
           summary.extracted_count += 1;
-          if (s.extraction.charCount > BOUNDS.maxChars || s.extraction.utf8ByteCount > BOUNDS.maxUtf8Bytes) {
+          const actualChars = Array.from(s.extraction.text).length;
+          const actualBytes = encoder.encode(s.extraction.text).length;
+          if (
+            actualChars > HARD_MAX_CHARS ||
+            actualBytes > HARD_MAX_UTF8_BYTES ||
+            actualChars !== s.extraction.charCount ||
+            actualBytes !== s.extraction.utf8ByteCount
+          ) {
             summary.bounds_exceeded_count += 1;
           }
           const leaks = __detectChromeLeaks(item, s.extraction.text, FILTER_ID);
@@ -396,6 +470,10 @@ function __runProbe(surface, nonce, probeSha256) {
       }
     }
   }
+
+  const matchView = match.kind === "Supported" ? match.view : null;
+  const surfaceErr = __validateSurfaceAlignment(FILTER_ID, surface, matchView, summary.comment_item_count);
+  if (surfaceErr) failures.push(surfaceErr);
 
   if (summary.degraded_count > 0) failures.push("degraded_count=" + summary.degraded_count);
   if (summary.author_chrome_leak_count > 0) failures.push("author_chrome_leak_count=" + summary.author_chrome_leak_count);
@@ -414,7 +492,7 @@ function __runProbe(surface, nonce, probeSha256) {
     probe_sha256: probeSha256,
     url_host: pageUrl.hostname.toLowerCase(),
     runtime: __detectRuntime(),
-    match: { kind: match.kind, view: match.kind === "Supported" ? match.view : null },
+    match: { kind: match.kind, view: matchView },
     discovery: { kind: discovered.kind, item_count: discovered.kind === "Items" ? discovered.items.length : 0 },
     summary: summary,
     pass: failures.length === 0,
@@ -431,9 +509,9 @@ function makeOneline(script) {
     .join(" ");
 }
 
-async function main() {
+function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const spec = await loadFilterSpec(opts.repoRoot, opts.filterId);
+  const spec = loadFilterSpec(opts.repoRoot, opts.filterId);
   const modules = collectModuleGraph(opts.repoRoot, spec.entries);
   const coreBody = `${renderRegistryCode(modules)}\n${renderProbeRunnerCode(spec)}`;
   const probeSha256 = sha256Hex(coreBody);
@@ -466,7 +544,9 @@ async function main() {
   process.stdout.write(`${JSON.stringify(meta)}\n`);
 }
 
-main().catch((err) => {
+try {
+  main();
+} catch (err) {
   process.stderr.write(`live_probe_builder: ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
-});
+}
