@@ -34,7 +34,7 @@ export const INSTAGRAM_MANIFEST: PluginManifest = Object.freeze({
     parseMatchPattern("https://www.instagram.com/*"),
     parseMatchPattern("https://instagram.com/*"),
   ]),
-  reads: Object.freeze(["post captions"]),
+  reads: Object.freeze(["post captions", "post comments"]),
 });
 
 export const INSTAGRAM_SUPPORTED_HOSTS: ReadonlySet<string> = new Set(

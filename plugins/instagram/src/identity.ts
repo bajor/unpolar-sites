@@ -6,7 +6,14 @@ import {
   type ItemSnapshotResult,
   type TextExtractionResult,
 } from "@unpolar/sites-contract";
-import { extractInstagramText, inspectInstagramStructure } from "./extraction.js";
+import {
+  extractInstagramCommentId,
+  extractInstagramText,
+  findInstagramHeaderBlock,
+  inspectInstagramStructure,
+  isInstagramCommentContainer,
+  readDocumentPathname,
+} from "./extraction.js";
 
 export type EphemeralItemId = string & { readonly __brand: "EphemeralItemId" };
 
@@ -26,7 +33,7 @@ function createEphemeralItemId(sessionId: number, sequence: number): EphemeralIt
 }
 
 interface PermalinkRef {
-  readonly kind: "p" | "reel";
+  readonly kind: "p" | "reel" | "c";
   readonly shortcode: string;
 }
 
@@ -70,9 +77,13 @@ function parsePermalinkHref(href: string): PermalinkRef | null {
   return (kind === "p" || kind === "reel") && shortcode !== undefined ? { kind, shortcode } : null;
 }
 
-function extractPermalink(item: Element): PermalinkRef | null {
+function extractPermalink(item: Element, document: Document): PermalinkRef | null {
+  if (isInstagramCommentContainer(item)) {
+    const commentId = extractInstagramCommentId(item);
+    return commentId !== null ? { kind: "c", shortcode: commentId } : null;
+  }
   const links = Array.from(item.querySelectorAll("a[href]")).filter(
-    (link) => link.closest("header") === null,
+    (link) => link.closest("header") === null && !/\/c\/\d+/.test(link.getAttribute("href") ?? ""),
   );
   const timeLink = links.find((link) => link.querySelector("time") !== null);
   const candidates = timeLink !== undefined ? [timeLink, ...links] : links;
@@ -80,7 +91,8 @@ function extractPermalink(item: Element): PermalinkRef | null {
     const parsed = parsePermalinkHref(link.getAttribute("href") ?? "");
     if (parsed !== null) return parsed;
   }
-  return null;
+  const docPath = readDocumentPathname(document);
+  return docPath.length > 0 ? parsePermalinkHref(docPath) : null;
 }
 
 function isRealMediaUrl(url: string): boolean {
@@ -103,9 +115,11 @@ function inspectEphemeralCardKey(item: Element): {
   const adId = item.getAttribute("data-ad-id") ?? item.getAttribute("id") ?? "";
   if (adId.length > 0) idParts.push(`id:${adId}`);
 
+  const headerBlock = findInstagramHeaderBlock(item);
   const mediaUrls: string[] = [];
   for (const media of item.querySelectorAll("img, video")) {
     if (media.closest("header, footer, form") !== null) continue;
+    if (headerBlock !== null && headerBlock.contains(media)) continue;
     const mediaId = media.getAttribute("data-media-id") ?? "";
     if (mediaId.length > 0) idParts.push(`mid:${mediaId}`);
     const token = collectMediaToken(media);
@@ -282,7 +296,7 @@ export class InstagramIdentityTracker {
 
     const session = this.getSession(document);
     const textPayload = canonicalExtraction.kind === "Extracted" ? canonicalExtraction.text : "";
-    const permalink = extractPermalink(item);
+    const permalink = extractPermalink(item, document);
     if (permalink !== null) {
       const slot = this.bindCanonical(session, item, permalink, textPayload);
       return {

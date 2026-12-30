@@ -9,6 +9,7 @@ import {
 import { extractXText, inspectXStructure, isNestedInside } from "./extraction.js";
 
 const STATUS_HREF_RE = /\/status\/(\d+)/;
+const EXACT_STATUS_HREF_RE = /\/status\/\d+\/?$/;
 
 interface CanonicalSlot {
   readonly itemId: string;
@@ -41,8 +42,10 @@ function extractOuterStatusId(item: Element, quoteContainer: Element | null): st
   const links = Array.from(item.querySelectorAll('a[href*="/status/"]')).filter(
     (link) => !isNestedInside(link, quoteContainer),
   );
-  const timeLink = links.find((link) => link.querySelector("time") !== null);
-  const candidates = timeLink !== undefined ? [timeLink, ...links] : links;
+  const preferred =
+    links.find((link) => link.querySelector("time") !== null) ??
+    links.find((link) => EXACT_STATUS_HREF_RE.test(link.getAttribute("href") ?? ""));
+  const candidates = preferred !== undefined ? [preferred, ...links] : links;
   for (const link of candidates) {
     const match = STATUS_HREF_RE.exec(link.getAttribute("href") ?? "");
     if (match?.[1] !== undefined) return match[1];
@@ -74,7 +77,11 @@ function inspectEphemeralCardKey(
   const mediaNodes = item.querySelectorAll("img, video");
   for (const media of mediaNodes) {
     if (isNestedInside(media, quoteContainer)) continue;
-    if (media.closest('[data-testid="tweetText"], [data-testid="Tweet-User-Avatar"]') !== null) {
+    if (
+      media.closest(
+        '[data-testid="tweetText"], [data-testid="Tweet-User-Avatar"], [data-post-avatar]',
+      ) !== null
+    ) {
       continue;
     }
     const mediaId = media.getAttribute("data-media-id") ?? "";

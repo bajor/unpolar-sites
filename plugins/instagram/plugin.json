@@ -3,5 +3,5 @@
   "siteId": "instagram",
   "name": "Instagram",
   "matches": ["https://www.instagram.com/*", "https://instagram.com/*"],
-  "reads": ["post captions"]
+  "reads": ["post captions", "post comments"]
 }

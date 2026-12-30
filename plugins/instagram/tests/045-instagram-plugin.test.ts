@@ -430,7 +430,9 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       "https://www.instagram.com/",
       "https://instagram.com/",
       "https://www.instagram.com/p/SYNTH001/",
+      "https://www.instagram.com/p/SYNTH001/comments/",
       "https://www.instagram.com/reel/REEL001/",
+      "https://www.instagram.com/reel/REEL001/comments/",
       "https://www.instagram.com/synthetic_creator/p/SYNTH001/",
       "https://www.instagram.com/synthetic_creator/reel/REEL001/",
     ]) {
@@ -490,5 +492,179 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
 
     expect(firstSnap.snapshot.extraction).toEqual(secondSnap.snapshot.extraction);
     expect(firstSnap.snapshot.itemId).not.toBe(secondSnap.snapshot.itemId);
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 B4 B5 extracts live headerless EN/PL Instagram Home feed cards and ignores header avatars on ephemeral cards", () => {
+    const plugin = createInstagramPlugin();
+    const enDoc = loadFixtureDocument("live-home-en.html");
+    const discovered = plugin.discoverItems(enDoc, enDoc);
+    expect(discovered.kind).toBe("Items");
+    if (discovered.kind !== "Items") return;
+
+    expect(discovered.items.map((el) => el.id)).toEqual([
+      "ig-live-home-standard",
+      "ig-live-home-truncated",
+      "ig-live-home-captionless",
+      "ig-live-home-ad",
+    ]);
+
+    expect(
+      plugin.extractText(requireElement(enDoc, "#ig-live-home-standard"), EXTRACTION_BOUNDS),
+    ).toMatchObject({ kind: "Extracted", text: "Headerless live feed caption with #coffee" });
+    expect(
+      plugin.extractText(requireElement(enDoc, "#ig-live-home-truncated"), EXTRACTION_BOUNDS),
+    ).toMatchObject({ kind: "Extracted", text: "Truncated live caption preview" });
+    expect(
+      plugin.extractText(requireElement(enDoc, "#ig-live-home-captionless"), EXTRACTION_BOUNDS),
+    ).toEqual({ kind: "EmptyText" });
+
+    // Headerless ephemeral ad card: header avatar refresh keeps itemId; creative swap resets itemId.
+    const ad = requireElement(enDoc, "#ig-live-home-ad");
+    ad.removeAttribute("id");
+    const adBefore = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
+    expect(adBefore.kind).toBe("Snapshot");
+    if (adBefore.kind !== "Snapshot") return;
+    expect(adBefore.snapshot.ephemeral).toBe(true);
+
+    ad.querySelector("img.header-avatar")?.setAttribute(
+      "src",
+      "https://media.example.invalid/ig-ad-av2.jpg",
+    );
+    expect(plugin.identifyItem(ad, enDoc)).toEqual({
+      kind: "Identity",
+      identity: {
+        itemId: adBefore.snapshot.itemId,
+        contentRevision: adBefore.snapshot.contentRevision,
+        ephemeral: true,
+      },
+    });
+
+    ad.querySelector("img.ad-creative")?.setAttribute(
+      "src",
+      "https://media.example.invalid/ig-ad-creative2.jpg",
+    );
+    const adAfterSwap = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
+    expect(adAfterSwap.kind).toBe("Snapshot");
+    if (adAfterSwap.kind !== "Snapshot") return;
+    expect(adAfterSwap.snapshot.itemId).not.toBe(adBefore.snapshot.itemId);
+    expect(adAfterSwap.snapshot.contentRevision).toBe("r1");
+
+    const plDoc = loadFixtureDocument("live-home-pl.html");
+    const plSnap = plugin.snapshotItem(
+      requireElement(plDoc, "#ig-live-pl-post"),
+      plDoc,
+      EXTRACTION_BOUNDS,
+    );
+    expect(plSnap.kind).toBe("Snapshot");
+    if (plSnap.kind !== "Snapshot") return;
+    expect(plSnap.snapshot.ephemeral).toBe(false);
+    expect(plSnap.snapshot.itemId).toContain(":p:LIVEPL1:");
+    expect(plSnap.snapshot.extraction).toMatchObject({
+      kind: "Extracted",
+      text: "Zażółć gęślą jaźń — żywy układ mobilny i desktop",
+    });
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 discovers and extracts live Instagram /p/<CODE>/ permalink and expanded comments without article or h1", () => {
+    const plugin = createInstagramPlugin();
+    const html = readFileSync(join(FIXTURES_DIR, "live-permalink.html"), "utf-8");
+    const prevHref = window.location.href;
+    document.body.innerHTML = "";
+    try {
+      window.history.replaceState(null, "", "/p/LIVEPERM1/");
+      document.documentElement.innerHTML = html;
+
+      const discovered = plugin.discoverItems(document, document);
+      expect(discovered.kind).toBe("Items");
+      if (discovered.kind !== "Items") return;
+      expect(discovered.items).toHaveLength(2);
+
+      const post = discovered.items[0];
+      const comment = discovered.items[1];
+      expect(post).toBeDefined();
+      expect(comment).toBeDefined();
+      if (post === undefined || comment === undefined) return;
+
+      const postSnap = plugin.snapshotItem(post, document, EXTRACTION_BOUNDS);
+      expect(postSnap.kind).toBe("Snapshot");
+      if (postSnap.kind !== "Snapshot") return;
+      expect(postSnap.snapshot.ephemeral).toBe(false);
+      expect(postSnap.snapshot.itemId).toContain(":p:LIVEPERM1:");
+      expect(postSnap.snapshot.extraction).toMatchObject({
+        kind: "Extracted",
+        text: "Live permalink caption without article or h1",
+      });
+
+      const commentSnap = plugin.snapshotItem(comment, document, EXTRACTION_BOUNDS);
+      expect(commentSnap.kind).toBe("Snapshot");
+      if (commentSnap.kind !== "Snapshot") return;
+      expect(commentSnap.snapshot.ephemeral).toBe(false);
+      expect(commentSnap.snapshot.itemId).toContain(":c:18100367792163428:");
+      expect(commentSnap.snapshot.extraction).toMatchObject({
+        kind: "Extracted",
+        text: "Neighboring permalink comment must stay excluded",
+      });
+    } finally {
+      document.body.innerHTML = "";
+      window.history.replaceState(null, "", prevHref);
+    }
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 B6 discovers and isolates expanded Instagram modal comments with individual anchors and canonical IDs", () => {
+    const plugin = createInstagramPlugin();
+    const doc = loadFixtureDocument("live-comments-modal.html");
+    const discovered = plugin.discoverItems(doc, doc);
+    expect(discovered.kind).toBe("Items");
+    if (discovered.kind !== "Items") return;
+
+    expect(discovered.items.map((el) => el.id)).toEqual([
+      "ig-modal-post",
+      "ig-modal-comment-1",
+      "ig-modal-comment-2",
+    ]);
+
+    const postSnap = plugin.snapshotItem(
+      requireElement(doc, "#ig-modal-post"),
+      doc,
+      EXTRACTION_BOUNDS,
+    );
+    expect(postSnap.kind).toBe("Snapshot");
+    if (postSnap.kind === "Snapshot") {
+      expect(postSnap.snapshot.itemId).toContain(":p:MOD001:");
+      expect(postSnap.snapshot.extraction).toMatchObject({
+        kind: "Extracted",
+        text: "Modal post caption text",
+      });
+    }
+
+    const c1 = requireElement(doc, "#ig-modal-comment-1");
+    const c1Snap = plugin.snapshotItem(c1, doc, EXTRACTION_BOUNDS);
+    expect(c1Snap.kind).toBe("Snapshot");
+    if (c1Snap.kind === "Snapshot") {
+      expect(c1Snap.snapshot.ephemeral).toBe(false);
+      expect(c1Snap.snapshot.itemId).toContain(":c:18000000000000001:");
+      expect(c1Snap.snapshot.extraction).toMatchObject({
+        kind: "Extracted",
+        text: "First modal comment body",
+      });
+    }
+    expect(plugin.presentationAnchors(c1)).toEqual({
+      kind: "Anchors",
+      anchors: { dimTarget: c1, controlAnchor: c1 },
+    });
+
+    const c2Snap = plugin.snapshotItem(
+      requireElement(doc, "#ig-modal-comment-2"),
+      doc,
+      EXTRACTION_BOUNDS,
+    );
+    expect(c2Snap.kind).toBe("Snapshot");
+    if (c2Snap.kind === "Snapshot") {
+      expect(c2Snap.snapshot.itemId).toContain(":c:18000000000000002:");
+      expect(c2Snap.snapshot.extraction).toMatchObject({
+        kind: "Extracted",
+        text: "Second modal comment with @other_friend",
+      });
+    }
   });
 });

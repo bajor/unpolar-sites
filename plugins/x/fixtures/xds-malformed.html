@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <main>
+      <article role="none" id="xds-missing-body">
+        <div data-post-avatar="true"></div>
+        <div><a href="/broken_xds/status/8901">1h</a></div>
+        <div class="unrecognized-wrapper">Raw fallback text without lang attribute</div>
+      </article>
+
+      <article role="none" id="xds-ambiguous-body">
+        <div data-post-avatar="true"></div>
+        <div><a href="/ambig_xds/status/8902">1h</a></div>
+        <div dir="auto" lang="en"><span>Candidate body A</span></div>
+        <div dir="auto" lang="en"><span>Conflicting body B</span></div>
+      </article>
+
+      <article id="xds-plain-article">
+        <div dir="auto" lang="en"><span>Non-post article without XDS markers</span></div>
+      </article>
+    </main>
+  </body>
+</html>

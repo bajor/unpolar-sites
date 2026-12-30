@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <main>
+      <div role="article">
+        <article role="none" id="xds-standard">
+          <div data-post-avatar="true">
+            <img src="https://media.example.invalid/xds-av1.jpg" alt="" />
+          </div>
+          <div>
+            <a href="/synth_one"><div dir="auto">Synth One</div></a>
+            <a href="/synth_one/status/7001">2h</a>
+          </div>
+          <div dir="auto" lang="en">
+            <span>First XDS synthetic post with <a href="/hashtag/local">#local</a></span>
+          </div>
+          <div role="group" aria-label="14 replies, 6 reposts, 55 likes">
+            <div data-engagement-action="reply"><button type="button">14</button></div>
+            <div data-engagement-action="retweet"><button type="button">6</button></div>
+            <div data-engagement-action="like"><button type="button">55</button></div>
+            <div data-engagement-action="bookmark"><button type="button"></button></div>
+            <div data-engagement-action="share"><button type="button"></button></div>
+          </div>
+        </article>
+      </div>
+
+      <div role="article">
+        <article role="none" id="xds-quote">
+          <div data-post-avatar="true">
+            <img src="https://media.example.invalid/xds-av2.jpg" alt="" />
+          </div>
+          <div>
+            <a href="/outer_xds"><div dir="auto">Outer XDS</div></a>
+            <a href="/outer_xds/status/7002">1h</a>
+          </div>
+          <div dir="auto" lang="en"><span>Outer XDS commentary</span></div>
+          <div data-slot="embedded-tweet-frame" role="link" tabindex="0">
+            <article>
+              <div dir="auto">Quoted XDS Author</div>
+              <div dir="auto" lang="en"><span>Quoted XDS inner post body</span></div>
+              <a href="/quoted_xds/status/9701"></a>
+            </article>
+          </div>
+          <div role="group">
+            <div data-engagement-action="like"><button type="button">12</button></div>
+          </div>
+        </article>
+      </div>
+
+      <div role="article">
+        <article role="none" id="xds-show-more">
+          <div data-post-avatar="true"></div>
+          <div>
+            <a href="/long_xds"><div dir="auto">Long XDS</div></a>
+            <a href="/long_xds/status/7003">35m</a>
+          </div>
+          <div dir="auto" lang="en">
+            <span class="body-copy">Truncated XDS preview body</span>
+            <button lang="en" type="button">Show more</button>
+          </div>
+          <div role="group">
+            <div data-engagement-action="like"><button type="button">9</button></div>
+          </div>
+        </article>
+      </div>
+
+      <div role="article">
+        <article role="none" id="xds-media-only">
+          <div data-post-avatar="true">
+            <img src="https://media.example.invalid/xds-av4.jpg" alt="" />
+          </div>
+          <div>
+            <a href="/photo_xds"><div dir="auto">Photo XDS</div></a>
+            <a href="/photo_xds/status/7004">20m</a>
+          </div>
+          <div data-engagement-action="media">
+            <img src="https://media.example.invalid/xds-photo-only.jpg" alt="" />
+          </div>
+          <div role="group">
+            <div data-engagement-action="like"><button type="button">3</button></div>
+          </div>
+        </article>
+      </div>
+
+      <div role="article">
+        <article role="none" id="xds-ad-ephemeral">
+          <div data-post-avatar="true">
+            <img src="https://media.example.invalid/ad-avatar-stable.jpg" alt="" />
+          </div>
+          <div>
+            <a href="/sponsor_xds"><div dir="auto">Sponsor XDS</div></a>
+            <a href="https://sponsor.example.invalid/?utm_medium=cpc">Learn more</a>
+          </div>
+          <div dir="auto" lang="en"><span>Sponsored XDS message without status link</span></div>
+          <div>
+            <img class="ad-creative" src="https://media.example.invalid/ad-creative-a.jpg" alt="" />
+          </div>
+          <div role="group">
+            <div data-engagement-action="like"><button type="button">1</button></div>
+          </div>
+        </article>
+      </div>
+
+      <article id="xds-thread-focal">
+        <div data-post-avatar="true"></div>
+        <div>
+          <a href="/thread_xds"><div dir="auto">Thread XDS</div></a>
+          <a href="/thread_xds/status/7005">15m</a>
+        </div>
+        <div dir="auto" lang="en"><span>Standalone focal post on status view</span></div>
+        <div role="group">
+          <div data-engagement-action="reply"><button type="button">4</button></div>
+        </div>
+      </article>
+
+      <div role="complementary">
+        <article role="none" id="xds-sidebar-decoy">
+          <div data-post-avatar="true"></div>
+          <div dir="auto" lang="en"><span>Complementary sidebar decoy must stay excluded</span></div>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>
