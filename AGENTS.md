@@ -32,9 +32,10 @@ added in R1.
   (`SITE-01`).
 - **Scope & `EmptyText` vs `Degraded` (`ADR-0064`):** `plugins/x` matches
   `x.com`, `mobile.x.com`, `www.x.com`, and `twitter.com` (canonical alias
-  `x.com`). `plugins/instagram` scopes R1 to Home feed and single-post
-  permalinks (excluding Explore/Profile grids) and emits `EmptyText` for valid
-  captionless posts rather than `Degraded`.
+  `x.com`). `plugins/instagram` scopes R1 to Home feed, single-post/reel
+  permalinks, and expanded post comments (excluding Explore/Reels tab/Stories/
+  Direct/Profile grids) and emits `EmptyText` for valid captionless posts rather
+  than `Degraded`.
 - **Always bump `packages/contract/VERSION`:** any breaking or schema change to
   `packages/contract/**` or `SitePlugin` must increment
   `packages/contract/VERSION` so the next `main` release bumps `MAJOR`

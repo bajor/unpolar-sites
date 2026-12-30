@@ -477,6 +477,33 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     expect(plugin.extractText(requireElement(enDoc, "#xds-media-only"), EXTRACTION_BOUNDS)).toEqual(
       { kind: "EmptyText" },
     );
+
+    // Author links carrying dir="auto" and lang directly on the <a> must never leak as post text.
+    const mediaAuthor = requireElement(enDoc, '#xds-media-only a[href="/photo_xds"]');
+    mediaAuthor.setAttribute("dir", "auto");
+    mediaAuthor.setAttribute("lang", "en");
+    expect(plugin.extractText(requireElement(enDoc, "#xds-media-only"), EXTRACTION_BOUNDS)).toEqual(
+      { kind: "EmptyText" },
+    );
+
+    // Mixed XDS outer post embedding a legacy article[data-testid="tweet"] quote still extracts both.
+    const quoteInner = requireElement(
+      enDoc,
+      '#xds-quote [data-slot="embedded-tweet-frame"] article',
+    );
+    quoteInner.setAttribute("data-testid", "tweet");
+    const quoteTextEl = requireElement(
+      enDoc,
+      '#xds-quote [data-slot="embedded-tweet-frame"] [lang]',
+    );
+    quoteTextEl.setAttribute("data-testid", "tweetText");
+    expect(
+      plugin.extractText(requireElement(enDoc, "#xds-quote"), EXTRACTION_BOUNDS),
+    ).toMatchObject({
+      kind: "Extracted",
+      text: "Outer XDS commentary\n---\nQuoted XDS inner post body",
+    });
+
     expect(
       plugin.extractText(requireElement(enDoc, "#xds-thread-focal"), EXTRACTION_BOUNDS),
     ).toMatchObject({ kind: "Extracted", text: "Standalone focal post on status view" });
@@ -504,7 +531,7 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     ).toEqual({ kind: "Degraded", reason: "unsupportedMarkup" });
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B5 B7 tracks XDS ephemeral promoted cards across media swaps and detects XDS logged-out walls", () => {
+  it("@task-045 @REQ-SITE-CHOICE B5 tracks XDS ephemeral promoted cards across media swaps and ignores off-host status URLs", () => {
     const plugin = createXPlugin();
     const enDoc = loadFixtureDocument("xds-en-feed.html");
     const ad = requireElement(enDoc, "#xds-ad-ephemeral");
@@ -539,6 +566,23 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     expect(afterCreativeSwap.snapshot.itemId).not.toBe(first.snapshot.itemId);
     expect(afterCreativeSwap.snapshot.contentRevision).toBe("r1");
 
+    // External non-X status URLs must never outrank a supported X status photo permalink.
+    const mediaPost = requireElement(enDoc, "#xds-media-only");
+    const mediaStatusLink = requireElement(enDoc, '#xds-media-only a[href*="/status/"]');
+    mediaStatusLink.setAttribute("href", "/photo_xds/status/7004/photo/1");
+    const extLink = enDoc.createElement("a");
+    extLink.setAttribute("href", "https://example.invalid/other/status/9999");
+    mediaPost.appendChild(extLink);
+    const mediaId = plugin.identifyItem(mediaPost, enDoc);
+    expect(mediaId.kind).toBe("Identity");
+    if (mediaId.kind === "Identity") {
+      expect(mediaId.identity.itemId).toContain(":status:7004:");
+    }
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B7 detects XDS logged-out walls separately from supported XDS timelines", () => {
+    const plugin = createXPlugin();
+    const enDoc = loadFixtureDocument("xds-en-feed.html");
     const xdsWall = new DOMParser().parseFromString(
       '<html><body><main><a href="/i/flow/login">Sign in</a></main></body></html>',
       "text/html",

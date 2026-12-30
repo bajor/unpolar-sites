@@ -7,11 +7,13 @@ import {
   type TextExtractionResult,
 } from "@unpolar/sites-contract";
 import {
+  extractCommentIdFromHref,
   extractInstagramCommentId,
   extractInstagramText,
   findInstagramHeaderBlock,
   inspectInstagramStructure,
   isInstagramCommentContainer,
+  isLivePermalinkContainer,
   readDocumentPathname,
 } from "./extraction.js";
 
@@ -83,7 +85,9 @@ function extractPermalink(item: Element, document: Document): PermalinkRef | nul
     return commentId !== null ? { kind: "c", shortcode: commentId } : null;
   }
   const links = Array.from(item.querySelectorAll("a[href]")).filter(
-    (link) => link.closest("header") === null && !/\/c\/\d+/.test(link.getAttribute("href") ?? ""),
+    (link) =>
+      link.closest("header") === null &&
+      extractCommentIdFromHref(link.getAttribute("href") ?? "") === null,
   );
   const timeLink = links.find((link) => link.querySelector("time") !== null);
   const candidates = timeLink !== undefined ? [timeLink, ...links] : links;
@@ -91,6 +95,7 @@ function extractPermalink(item: Element, document: Document): PermalinkRef | nul
     const parsed = parsePermalinkHref(link.getAttribute("href") ?? "");
     if (parsed !== null) return parsed;
   }
+  if (!isLivePermalinkContainer(item)) return null;
   const docPath = readDocumentPathname(document);
   return docPath.length > 0 ? parsePermalinkHref(docPath) : null;
 }

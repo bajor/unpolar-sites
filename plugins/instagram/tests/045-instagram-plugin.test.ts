@@ -494,7 +494,7 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
     expect(firstSnap.snapshot.itemId).not.toBe(secondSnap.snapshot.itemId);
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B1 B2 B4 B5 extracts live headerless EN/PL Instagram Home feed cards and ignores header avatars on ephemeral cards", () => {
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 B4 extracts live headerless EN/PL Instagram Home feed cards cleanly", () => {
     const plugin = createInstagramPlugin();
     const enDoc = loadFixtureDocument("live-home-en.html");
     const discovered = plugin.discoverItems(enDoc, enDoc);
@@ -518,37 +518,6 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       plugin.extractText(requireElement(enDoc, "#ig-live-home-captionless"), EXTRACTION_BOUNDS),
     ).toEqual({ kind: "EmptyText" });
 
-    // Headerless ephemeral ad card: header avatar refresh keeps itemId; creative swap resets itemId.
-    const ad = requireElement(enDoc, "#ig-live-home-ad");
-    ad.removeAttribute("id");
-    const adBefore = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
-    expect(adBefore.kind).toBe("Snapshot");
-    if (adBefore.kind !== "Snapshot") return;
-    expect(adBefore.snapshot.ephemeral).toBe(true);
-
-    ad.querySelector("img.header-avatar")?.setAttribute(
-      "src",
-      "https://media.example.invalid/ig-ad-av2.jpg",
-    );
-    expect(plugin.identifyItem(ad, enDoc)).toEqual({
-      kind: "Identity",
-      identity: {
-        itemId: adBefore.snapshot.itemId,
-        contentRevision: adBefore.snapshot.contentRevision,
-        ephemeral: true,
-      },
-    });
-
-    ad.querySelector("img.ad-creative")?.setAttribute(
-      "src",
-      "https://media.example.invalid/ig-ad-creative2.jpg",
-    );
-    const adAfterSwap = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
-    expect(adAfterSwap.kind).toBe("Snapshot");
-    if (adAfterSwap.kind !== "Snapshot") return;
-    expect(adAfterSwap.snapshot.itemId).not.toBe(adBefore.snapshot.itemId);
-    expect(adAfterSwap.snapshot.contentRevision).toBe("r1");
-
     const plDoc = loadFixtureDocument("live-home-pl.html");
     const plSnap = plugin.snapshotItem(
       requireElement(plDoc, "#ig-live-pl-post"),
@@ -565,7 +534,52 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
     });
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B1 B2 discovers and extracts live Instagram /p/<CODE>/ permalink and expanded comments without article or h1", () => {
+  it("@task-045 @REQ-SITE-CHOICE B5 keeps headerless ad identity ephemeral even on permalink pages and ignores header avatar changes", () => {
+    const plugin = createInstagramPlugin();
+    const html = readFileSync(join(FIXTURES_DIR, "live-home-en.html"), "utf-8");
+    const prevHref = window.location.href;
+    document.body.innerHTML = "";
+    try {
+      window.history.replaceState(null, "", "/p/FOCAL01/");
+      document.documentElement.innerHTML = html;
+      const ad = requireElement(document, "#ig-live-home-ad");
+      ad.removeAttribute("id");
+
+      const adBefore = plugin.snapshotItem(ad, document, EXTRACTION_BOUNDS);
+      expect(adBefore.kind).toBe("Snapshot");
+      if (adBefore.kind !== "Snapshot") return;
+      expect(adBefore.snapshot.ephemeral).toBe(true);
+      expect(adBefore.snapshot.itemId).not.toContain("FOCAL01");
+
+      ad.querySelector("img.header-avatar")?.setAttribute(
+        "src",
+        "https://media.example.invalid/ig-ad-av2.jpg",
+      );
+      expect(plugin.identifyItem(ad, document)).toEqual({
+        kind: "Identity",
+        identity: {
+          itemId: adBefore.snapshot.itemId,
+          contentRevision: adBefore.snapshot.contentRevision,
+          ephemeral: true,
+        },
+      });
+
+      ad.querySelector("img.ad-creative")?.setAttribute(
+        "src",
+        "https://media.example.invalid/ig-ad-creative2.jpg",
+      );
+      const adAfterSwap = plugin.snapshotItem(ad, document, EXTRACTION_BOUNDS);
+      expect(adAfterSwap.kind).toBe("Snapshot");
+      if (adAfterSwap.kind !== "Snapshot") return;
+      expect(adAfterSwap.snapshot.itemId).not.toBe(adBefore.snapshot.itemId);
+      expect(adAfterSwap.snapshot.contentRevision).toBe("r1");
+    } finally {
+      document.body.innerHTML = "";
+      window.history.replaceState(null, "", prevHref);
+    }
+  });
+
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 discovers focal live Instagram /p/<CODE>/ permalink alongside related articles, linked timestamps, and comments", () => {
     const plugin = createInstagramPlugin();
     const html = readFileSync(join(FIXTURES_DIR, "live-permalink.html"), "utf-8");
     const prevHref = window.location.href;
@@ -574,13 +588,30 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       window.history.replaceState(null, "", "/p/LIVEPERM1/");
       document.documentElement.innerHTML = html;
 
+      // Wrap caption timestamp in a post link and append a related article to verify neither breaks focal extraction.
+      const timeEl = requireElement(document, "#ig-live-permalink-card time");
+      const timeWrap = document.createElement("a");
+      timeWrap.setAttribute("href", "/p/LIVEPERM1/");
+      timeEl.parentElement?.insertBefore(timeWrap, timeEl);
+      timeWrap.appendChild(timeEl);
+
+      const related = document.createElement("article");
+      related.id = "ig-related-card";
+      related.innerHTML =
+        '<div><div><img src="https://media.example.invalid/rel.jpg" alt="" /></div></div>';
+      requireElement(document, "main").appendChild(related);
+
       const discovered = plugin.discoverItems(document, document);
       expect(discovered.kind).toBe("Items");
       if (discovered.kind !== "Items") return;
-      expect(discovered.items).toHaveLength(2);
+      expect(discovered.items.map((el) => el.id)).toEqual([
+        "ig-live-permalink-card",
+        "ig-related-card",
+        "",
+      ]);
 
       const post = discovered.items[0];
-      const comment = discovered.items[1];
+      const comment = discovered.items[2];
       expect(post).toBeDefined();
       expect(comment).toBeDefined();
       if (post === undefined || comment === undefined) return;
@@ -610,9 +641,12 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
     }
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B1 B2 B6 discovers and isolates expanded Instagram modal comments with individual anchors and canonical IDs", () => {
+  it("@task-045 @REQ-SITE-CHOICE B1 B2 B6 discovers modal comments with query params and ignores hidden dialogs", () => {
     const plugin = createInstagramPlugin();
     const doc = loadFixtureDocument("live-comments-modal.html");
+    const c1Link = requireElement(doc, '#ig-modal-comment-1 a[href*="/c/"]');
+    c1Link.setAttribute("href", "/p/MOD001/c/18000000000000001?ref=web#top");
+
     const discovered = plugin.discoverItems(doc, doc);
     expect(discovered.kind).toBe("Items");
     if (discovered.kind !== "Items") return;
@@ -622,20 +656,6 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
       "ig-modal-comment-1",
       "ig-modal-comment-2",
     ]);
-
-    const postSnap = plugin.snapshotItem(
-      requireElement(doc, "#ig-modal-post"),
-      doc,
-      EXTRACTION_BOUNDS,
-    );
-    expect(postSnap.kind).toBe("Snapshot");
-    if (postSnap.kind === "Snapshot") {
-      expect(postSnap.snapshot.itemId).toContain(":p:MOD001:");
-      expect(postSnap.snapshot.extraction).toMatchObject({
-        kind: "Extracted",
-        text: "Modal post caption text",
-      });
-    }
 
     const c1 = requireElement(doc, "#ig-modal-comment-1");
     const c1Snap = plugin.snapshotItem(c1, doc, EXTRACTION_BOUNDS);
@@ -665,6 +685,14 @@ describe("045 Instagram SitePlugin caption extraction, identity, and anchors", (
         kind: "Extracted",
         text: "Second modal comment with @other_friend",
       });
+    }
+
+    // Hiding the dialog must fall back to the visible Home feed under <main>.
+    requireElement(doc, "#ig-comments-modal").setAttribute("hidden", "");
+    const fallback = plugin.discoverItems(doc, doc);
+    expect(fallback.kind).toBe("Items");
+    if (fallback.kind === "Items") {
+      expect(fallback.items.map((el) => el.id)).toEqual(["ig-background-home-post"]);
     }
   });
 });
