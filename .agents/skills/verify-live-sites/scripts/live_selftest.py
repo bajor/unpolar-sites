@@ -65,8 +65,14 @@ def _fixture_git(rules: Any, repo: Path, *args: str) -> None:
         raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
 
 
-def _make_valid_receipt(rules: Any, desc: Any, tree_sha: str, url_host: str, now: str) -> dict[str, Any]:
-    probe_sha = "b" * 64
+def _make_valid_receipt(
+    rules: Any,
+    desc: Any,
+    tree_sha: str,
+    probe_sha: str,
+    url_host: str,
+    now: str,
+) -> dict[str, Any]:
     return {
         "schema_version": rules.RECEIPT_SCHEMA_VERSION,
         "filter_id": desc.filter_id,
@@ -114,6 +120,7 @@ def run_self_test(
     rules: Any,
     verify_filters_fn: Callable[..., tuple[list[str], list[dict[str, Any]]]],
     save_receipt_fn: Callable[[Path, dict[str, Any]], None],
+    build_probe_fn: Callable[..., tuple[dict[str, Any] | None, str | None]],
     now_iso: str,
 ) -> int:
     """Run disposable positive and negative gate checks without touching repository state."""
@@ -127,12 +134,19 @@ def run_self_test(
         _fixture_git(rules, repo, "config", "user.email", "selftest@unpolar.invalid")
         (repo / "packages/contract/src").mkdir(parents=True)
         (repo / "packages/contract/src/version.ts").write_text("export const CONTRACT_VERSION = 2;\n", encoding="utf-8")
+        (repo / "packages/contract/dist/site-document").mkdir(parents=True)
+        (repo / "packages/contract/dist/index.js").write_text(
+            "export const EXTRACTION_BOUNDS = { maxChars: 1200, maxUtf8Bytes: 2400 };\n", encoding="utf-8"
+        )
+        (repo / "packages/contract/dist/site-document/index.js").write_text("export {};\n", encoding="utf-8")
         (repo / "plugins/x/src").mkdir(parents=True)
+        (repo / "plugins/x/dist").mkdir(parents=True)
         (repo / "plugins/x/plugin.json").write_text(
             json.dumps({"schema": 1, "siteId": "x", "name": "X", "matches": ["https://x.com/*"], "reads": ["post text"]}) + "\n",
             encoding="utf-8",
         )
         (repo / "plugins/x/src/index.ts").write_text("export const v = 1;\n", encoding="utf-8")
+        (repo / "plugins/x/dist/index.js").write_text("export function createXPlugin() { return {}; }\n", encoding="utf-8")
         _fixture_git(rules, repo, "add", "-A")
         _fixture_git(rules, repo, "commit", "-m", "init")
         _fixture_git(rules, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -154,8 +168,14 @@ def run_self_test(
 
         desc = changed[0]
         sha = rules.compute_filter_tree_sha256(repo, desc, ref="HEAD")
+        meta, build_err = build_probe_fn(repo, filter_id=desc.filter_id, surface="feed", nonce="0" * 32)
+        if build_err or not meta:
+            errors.append(f"probe build failed in selftest: {build_err}")
+            probe_sha = "b" * 64
+        else:
+            probe_sha = str(meta["probe_sha256"])
         rec_file = rules.receipt_path_for(proof_root, desc.filter_id, sha)
-        valid = _make_valid_receipt(rules, desc, sha, "x.com", now_iso)
+        valid = _make_valid_receipt(rules, desc, sha, probe_sha, "x.com", now_iso)
         save_receipt_fn(rec_file, valid)
         pass_errs, _ = verify_filters_fn(repo, changed, ref="HEAD", max_age_days=7, proof_root=proof_root)
         if pass_errs:
@@ -163,17 +183,17 @@ def run_self_test(
 
         sim = json.loads(json.dumps(valid))
         sim["targets"]["mobile"]["is_simulator"] = True
-        if not rules.validate_receipt(sim, desc=desc, expected_tree_sha=sha):
+        if not rules.validate_receipt(sim, desc=desc, expected_tree_sha=sha, expected_probe_sha256=probe_sha):
             errors.append("simulator substitution must fail")
 
         wrong_view = json.loads(json.dumps(valid))
         wrong_view["targets"]["desktop"]["surfaces"]["thread"]["probe"]["match"]["view"] = "home"
-        if not rules.validate_receipt(wrong_view, desc=desc, expected_tree_sha=sha):
+        if not rules.validate_receipt(wrong_view, desc=desc, expected_tree_sha=sha, expected_probe_sha256=probe_sha):
             errors.append("home view masquerading as thread must fail")
 
         dup_nonce = json.loads(json.dumps(valid))
         dup_nonce["targets"]["mobile"]["surfaces"]["feed"]["probe"]["nonce"] = dup_nonce["targets"]["desktop"]["surfaces"]["feed"]["probe"]["nonce"]
-        if not rules.validate_receipt(dup_nonce, desc=desc, expected_tree_sha=sha):
+        if not rules.validate_receipt(dup_nonce, desc=desc, expected_tree_sha=sha, expected_probe_sha256=probe_sha):
             errors.append("reused nonce across targets must fail")
 
         (repo / "plugins/x/src/index.ts").write_text("export const v = 3;\n", encoding="utf-8")
