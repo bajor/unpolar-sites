@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "build": "pnpm -r --if-present build",
     "test": "vitest run",
-    "pack:dry-run": "pnpm --filter @unpolar/sites-contract pack --dry-run && pnpm --filter @unpolar/site-document pack --dry-run"
+    "pack:dry-run": "pnpm --filter @unpolar/sites-contract pack --dry-run"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

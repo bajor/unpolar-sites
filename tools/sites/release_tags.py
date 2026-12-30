@@ -11,7 +11,7 @@ from .git_utils import match_glob, run_git
 
 SHIPPED_PATH_PATTERNS: tuple[str, ...] = (
     "packages/contract/**",
-    "packages/site-document/**",
+    "documents/**",
     "plugins/**",
     "package.json",
     "pnpm-lock.yaml",
@@ -22,6 +22,8 @@ SHIPPED_PATH_PATTERNS: tuple[str, ...] = (
 CONTRACT_BUMP_PATTERNS: tuple[str, ...] = (
     "packages/contract/src/**",
     "packages/contract/schema/**",
+    "packages/contract/conformance/**",
+    "packages/contract/data/**",
     "packages/contract/package.json",
     "packages/contract/tsconfig.json",
 )

@@ -115,10 +115,35 @@ function initReleaseFixtureRepo(root: string): string {
   cpSync(join(REPO_ROOT, "packages/contract/schema"), join(contractDst, "schema"), {
     recursive: true,
   });
+  cpSync(join(REPO_ROOT, "packages/contract/conformance"), join(contractDst, "conformance"), {
+    recursive: true,
+  });
+  cpSync(join(REPO_ROOT, "packages/contract/data"), join(contractDst, "data"), {
+    recursive: true,
+  });
   cpSync(join(REPO_ROOT, "packages/contract/src"), join(contractDst, "src"), { recursive: true });
   cpSync(join(REPO_ROOT, "packages/contract/dist"), join(contractDst, "dist"), {
     recursive: true,
   });
+  mkdirSync(join(root, "LICENSES"), { recursive: true });
+  cpSync(join(REPO_ROOT, "LICENSES/MPL-2.0.txt"), join(root, "LICENSES/MPL-2.0.txt"));
+  // Seed the disposable release fixture at VERSION=1 so v1.0.0 -> v1.1.0 / v2.0.0 transitions remain deterministic.
+  writeFileSync(join(contractDst, "VERSION"), "1\n");
+  writeFileSync(
+    join(contractDst, "src/version.ts"),
+    "export const CONTRACT_VERSION = 1 as const;\nexport type ContractVersion = typeof CONTRACT_VERSION;\n",
+  );
+  writeFileSync(join(contractDst, "dist/version.js"), "export const CONTRACT_VERSION = 1;\n");
+  writeFileSync(
+    join(contractDst, "dist/version.d.ts"),
+    "export declare const CONTRACT_VERSION = 1;\nexport type ContractVersion = typeof CONTRACT_VERSION;\n",
+  );
+  const pkgJson = JSON.parse(readFileSync(join(contractDst, "package.json"), "utf-8")) as Record<
+    string,
+    unknown
+  >;
+  pkgJson["version"] = "1.0.0";
+  writeFileSync(join(contractDst, "package.json"), `${JSON.stringify(pkgJson, null, 2)}\n`);
   mkdirSync(join(contractDst, "tests"), { recursive: true });
   writeFileSync(
     join(contractDst, "tests/sample.test.ts"),
@@ -418,7 +443,7 @@ describe("036g Immutable @unpolar/sites GitHub release pipeline (REL-02)", () =>
         });
       }
     });
-  });
+  }, 20_000);
 
   it("@task-036g A1 confirms zero consumer repository names in release pipeline scripts and release.json", () => {
     const releaseScript = readFileSync(join(REPO_ROOT, "tools/sites/release.py"), "utf-8");

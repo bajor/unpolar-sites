@@ -332,7 +332,11 @@ def _check_extra_dynamic_patterns(path: Path, label: str) -> list[str]:
 def _check_single_purity_file(repo_root: Path, path: Path, rel: Path, suffix: str = "") -> list[str]:
     is_contract = len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
     is_site_document = (
-        len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "site-document"
+        len(rel.parts) >= 4
+        and rel.parts[0] == "packages"
+        and rel.parts[1] == "contract"
+        and rel.parts[2] == "src"
+        and rel.parts[3] == "site-document"
     )
     plugin_root = (repo_root / "plugins" / rel.parts[1]) if rel.parts[0] == "plugins" else None
     label = f"{rel.as_posix()}{suffix}"

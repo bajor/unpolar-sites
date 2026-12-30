@@ -65,7 +65,6 @@ check-format:
 
 check-lint:
 	@$(PNPM) --filter @unpolar/sites-contract run build
-	@$(PNPM) --filter @unpolar/site-document run build
 	@$(PNPM) run lint
 
 check-fast-staged:
@@ -86,7 +85,7 @@ check-type:
 	fi
 
 check-documents:
-	@$(PNPM) --filter @unpolar/site-document run build
+	@$(PNPM) --filter @unpolar/sites-contract run build
 	@$(PYTHON) tools/sites check-documents
 
 check-test:

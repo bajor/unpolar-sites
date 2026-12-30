@@ -11,10 +11,10 @@ repository.
 ## Layout
 
 - `packages/contract/` — `@unpolar/sites-contract` TypeScript contract package,
-  monotonic `packages/contract/VERSION`, and `plugin.schema.json`.
-- `packages/site-document/` — `@unpolar/site-document` declarative `format: 1`
-  site-document schema, limits, selector grammar, pure ES2022 validator,
-  pinned Mozilla Public Suffix List, and conformance fixtures (`SITE-02`).
+  monotonic `packages/contract/VERSION`, `plugin.schema.json`, and declarative
+  `format: 1` site-document schema, limits, selector grammar, pure ES2022
+  validator, pinned Mozilla Public Suffix List, and conformance fixtures
+  (`SITE-02`).
 - `documents/` — `FORMAT.md` guide, validated example site documents, and
   synthetic fixture pages checked by `make check-documents`.
 - `plugins/` — bundled R1 site plugin packages:

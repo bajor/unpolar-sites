@@ -1,7 +1,7 @@
 {
   "name": "@unpolar/sites-contract",
-  "version": "1.0.0",
-  "description": "Versioned SitePlugin DOM extraction and anchor contract",
+  "version": "2.0.0",
+  "description": "Versioned SitePlugin DOM extraction, anchor, and declarative site-document contract",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -11,12 +11,23 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./site-document": {
+      "types": "./dist/site-document/index.d.ts",
+      "import": "./dist/site-document/index.js"
+    },
     "./schema/plugin.schema.json": "./schema/plugin.schema.json",
+    "./schema/site-document.format.json": "./schema/site-document.format.json",
+    "./schema/site-document.schema.json": "./schema/site-document.schema.json",
+    "./conformance/valid.example.json": "./conformance/valid.example.json",
+    "./conformance/refusals.json": "./conformance/refusals.json",
+    "./data/public_suffix_list.dat": "./data/public_suffix_list.dat",
     "./VERSION": "./VERSION"
   },
   "files": [
     "dist",
     "schema",
+    "conformance",
+    "data/public_suffix_list.dat",
     "VERSION",
     "README.md"
   ],

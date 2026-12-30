@@ -10,13 +10,13 @@ no answers, no thresholds, and no prose beyond its `name`.
 ## Machine-Readable Sources
 
 - Format specification (limits and selector grammar):
-  [`packages/site-document/schema/site-document.format.json`](../packages/site-document/schema/site-document.format.json)
+  [`packages/contract/schema/site-document.format.json`](../packages/contract/schema/site-document.format.json)
 - Strict JSON Schema (draft 2020-12):
-  [`packages/site-document/schema/site-document.schema.json`](../packages/site-document/schema/site-document.schema.json)
+  [`packages/contract/schema/site-document.schema.json`](../packages/contract/schema/site-document.schema.json)
 - Valid conformance example:
-  [`packages/site-document/conformance/valid.example.json`](../packages/site-document/conformance/valid.example.json)
+  [`packages/contract/conformance/valid.example.json`](../packages/contract/conformance/valid.example.json)
 - Refusal conformance fixtures:
-  [`packages/site-document/conformance/refusals.json`](../packages/site-document/conformance/refusals.json)
+  [`packages/contract/conformance/refusals.json`](../packages/contract/conformance/refusals.json)
 - Published example document: [`example-forum.json`](example-forum.json)
   (synthetic fixture page: [`fixtures/example-forum.html`](fixtures/example-forum.html))
 
@@ -91,8 +91,8 @@ leading, trailing, or repeated spaces.
 
 Every `<slug>.json` file under `documents/` must:
 
-1. Pass the single pure validator (`@unpolar/site-document`) against the pinned
-   Public Suffix List snapshot.
+1. Pass the single pure validator (`@unpolar/sites-contract/site-document`)
+   against the pinned Public Suffix List snapshot.
 2. Provide a matching synthetic HTML fixture page at
    `documents/fixtures/<slug>.html` containing zero real accounts, private
    emails, or local paths (`HYG-01`).

@@ -26,6 +26,7 @@ const NAME_ALLOWED_CHAR_RE = /^[\p{L}\p{Nd} .,:;!?()&'+/-]$/u;
 const HOST_UPPERCASE_RE = /[A-Z]/;
 const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const ALL_NUMERIC_LABEL_RE = /^\d+$/;
+const HEX_NUMERIC_LABEL_RE = /^0x[0-9a-f]*$/;
 const PATH_FORBIDDEN_RE = /[\s\p{Cc}\p{Cf}#]/u;
 
 type FieldResult<T> =
@@ -115,11 +116,16 @@ function validateName(value: StrictJsonValue): FieldResult<string> {
   return { ok: true, value: normalized };
 }
 
+function isNumericHostLabel(label: string): boolean {
+  return ALL_NUMERIC_LABEL_RE.test(label) || HEX_NUMERIC_LABEL_RE.test(label);
+}
+
 function isIpv4Host(authority: string): boolean {
-  return (
-    authority.includes(".") &&
-    authority.split(".").every((label) => ALL_NUMERIC_LABEL_RE.test(label))
-  );
+  if (isNumericHostLabel(authority)) return true;
+  if (!authority.includes(".")) return false;
+  const labels = authority.split(".");
+  const last = labels[labels.length - 1] ?? "";
+  return isNumericHostLabel(last);
 }
 
 function validateHostAuthority(

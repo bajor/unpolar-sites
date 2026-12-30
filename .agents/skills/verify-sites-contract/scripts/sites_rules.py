@@ -250,11 +250,11 @@ def is_contract_trigger_path(rel_path: str) -> bool:
 
 
 def is_purity_source_path(rel: Path) -> bool:
-    """Return True if rel is a TS/JS source file under packages/{contract,site-document}/src or plugins/."""
+    """Return True if rel is a TS/JS source file under packages/contract/src or plugins/."""
     parts = rel.parts
     if rel.suffix not in TS_EXTENSIONS or any(part in SKIP_DIRS for part in parts):
         return False
-    if len(parts) >= 3 and parts[0] == "packages" and parts[1] in {"contract", "site-document"} and parts[2] == "src":
+    if len(parts) >= 3 and parts[0] == "packages" and parts[1] == "contract" and parts[2] == "src":
         return True
     if len(parts) >= 2 and parts[0] == "plugins":
         return not any(part in {"tests", "fixtures"} for part in parts[2:])

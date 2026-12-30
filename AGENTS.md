@@ -2,11 +2,11 @@
 
 This repository holds unpolar's site plugins (`architecture section 6`,
 `ADR-0038`, `ADR-0062`, `ADR-0068`, `ADR-0098`): the versioned `SitePlugin`
-contract package (`packages/contract/`, `@unpolar/sites-contract`,
-`packages/contract/VERSION`), the declarative `format: 1` site-document
-package (`packages/site-document/`, `@unpolar/site-document`, schema, pure
-validator, pinned Mozilla PSL, and conformance fixtures), validated published
-documents (`documents/`), and the bundled R1 site plugins (`plugins/x` and
+and declarative `format: 1` site-document contract package
+(`packages/contract/`, `@unpolar/sites-contract`, `packages/contract/VERSION`,
+including schema, pure validator, pinned Mozilla PSL, and
+`packages/contract/conformance/**`), validated published documents
+(`documents/`), and the bundled R1 site plugins (`plugins/x` and
 `plugins/instagram`) with their `plugin.json` manifests and synthetic DOM
 fixtures. `github.com/bajor/unpolar` pins each release tarball over HTTPS from
 `github.com/bajor/unpolar-sites` in `package.json` and `pnpm-lock.yaml`; this
@@ -65,7 +65,7 @@ in R1.
   Vitest (`BDD-01` tests tagged with `@task-<ID>` and `REQ-*` IDs), and
   `fast-check` (`PROP-01`).
 - **Protected paths (`POL-01` / `PKG-01` / `SKL-02`):** `packages/contract/**`,
-  `packages/site-document/**`, `documents/**`,
+  `documents/**`,
   `plugins/**/plugin.json`, `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, `tsconfig*.json`, `eslint.config.*`, `Makefile`,
   `licenses.yaml`, `.github/workflows/**`, `.githooks/**`, `skills.lock.json`,
@@ -78,11 +78,11 @@ in R1.
   (`DIAG-01`), and `ci-gate`.
 - **Releases (`REL-02` on `github.com/bajor/unpolar-sites`):** every
   green merge to `main` changing shipped paths (`packages/contract/**`,
-  `packages/site-document/**`, `plugins/**`, `package.json`, `pnpm-lock.yaml`,
+  `documents/**`, `plugins/**`, `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, `tsconfig*.json`) tags `vMAJOR.MINOR.0` (`MAJOR` iff
   `packages/contract/VERSION` rose, `MINOR` otherwise; docs-only merges tag
   nothing), packs deterministic `unpolar-sites-v<MAJOR>.<MINOR>.0.tgz` (`pnpm
-  pack`, excluding `devDependencies` and plugin test fixtures), emits
+  pack`, excluding `devDependencies` and plugin/document HTML test fixtures), emits
   `SHA256SUMS` and `release.json` (including `req_tags` for offline `TRACE-01`
   in `unpolar`), and publishes the immutable native GitHub Release directly on
   `github.com/bajor/unpolar-sites` via `GITHUB_TOKEN`. Never move, delete, or
