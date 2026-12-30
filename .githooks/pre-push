@@ -27,6 +27,9 @@ python3 "$REPO_ROOT/.agents/skills/verify-sites-contract/scripts/verify_sites_co
 python3 "$REPO_ROOT/.agents/skills/verify-performance-sync/scripts/verify_performance_sync.py" all \
   --branch-safe --evidence-dir "$PROOF_BASE/verify-performance-sync-sites-proof" </dev/null
 
+python3 "$REPO_ROOT/.agents/skills/verify-live-sites/scripts/verify_live_sites.py" pre-push \
+  --evidence-dir "$PROOF_BASE/verify-live-sites-proof" </dev/null
+
 if [ "${UNPOLAR_HOOK_NO_CHAIN:-0}" != "1" ]; then
   COMMON_HOOK="$GIT_COMMON_PATH/hooks/pre-push"
   if [ -x "$COMMON_HOOK" ] && grep -q '^# Entire CLI hooks' "$COMMON_HOOK" 2>/dev/null; then

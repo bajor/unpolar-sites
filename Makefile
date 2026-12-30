@@ -7,10 +7,10 @@ REF ?=
 SKILLS_SOURCE ?=
 AFFECTED_FILTER ?=
 
-.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-contract-version check-type check-documents check-test check-pack check check-all release-publish test
+.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-contract-version check-type check-documents check-test check-pack check check-live-sites check-all release-publish test
 
 help:
-	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-documents, check-test, check-pack, check, check-all, release-publish"
+	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-documents, check-test, check-pack, check, check-live-sites, check-all, release-publish"
 
 bootstrap: install-hooks
 	@$(PNPM) install --frozen-lockfile
@@ -107,10 +107,15 @@ check: check-fast check-contract-version check-type check-documents check-test c
 release-publish:
 	@$(PYTHON) tools/sites release-publish --publish --out-dir build/release
 
+check-live-sites:
+	@$(PYTHON) .agents/skills/verify-live-sites/scripts/verify_live_sites.py pre-push \
+		--evidence-dir /tmp/verify-live-sites-proof
+
 check-all: check
 	@$(PYTHON) .agents/skills/verify-sites-contract/scripts/verify_sites_contract.py all \
 		--evidence-dir /tmp/verify-sites-contract-proof
 	@$(PYTHON) .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all \
 		--branch-safe --evidence-dir /tmp/verify-performance-sync-sites-proof
+	@$(MAKE) check-live-sites
 
 test: check

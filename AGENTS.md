@@ -100,6 +100,13 @@ in R1.
     all`, task `036e`): **mandatory before every push** — checks contract
     `VERSION` parity, `SITE-01` `plugin.json` schema, `PURE-01` purity, R1 scope
     (no R2 leaks / `LINT-01` suppressions), and zero consumer coupling.
+  - `.agents/skills/verify-live-sites/SKILL.md` (`verify_live_sites.py
+    pre-push`, `LIVE-01`): **mandatory before every push** (enforced by
+    `.githooks/pre-push`) — requires fresh physical Desktop macOS Safari and
+    physical Mobile iPadOS/iOS Safari verification receipts (keyed by
+    `filter_tree_sha256` of `HEAD`, zero simulator substitution, zero
+    `Degraded` outcomes, zero `SITE-01` author/chrome leaks) for every added or
+    modified plugin or live declarative site document.
   - `.agents/skills/verify-performance-sync/SKILL.md`
     (`verify_performance_sync.py all --branch-safe` on feature branches; strict
     `verify_performance_sync.py all` on `main`, task `036d`): **mandatory before
@@ -131,7 +138,8 @@ in R1.
 | `make bootstrap` | Install pnpm workspace dependencies and untracked `.git/hooks/*` wrappers |
 | `make check-fast` | Pre-commit checks: format, strict lint (`LINT-01`), `PURE-01`, `SITE-01`, `SKL-01`, `LIC-01`, `OSS-01` |
 | `make check` | Pre-push checks: `TYPE-01`, Vitest EN+PL fixtures (`BDD-01`), `fast-check` (`PROP-01`), `BUDGET-04`, `pnpm pack` dry-run |
-| `make check-all` | Full suite plus `verify-sites-contract` and `verify-performance-sync --branch-safe` |
+| `make check-live-sites` | Mandatory `LIVE-01` physical desktop + mobile receipt gate for added/changed filters |
+| `make check-all` | Full suite plus `verify-sites-contract`, `verify-performance-sync --branch-safe`, and `check-live-sites` |
 | `make check-arch-diagram` | Advisory `DIAG-01` architecture diagram render and freshness check (`036b`) |
 | `make skills-sync REF=<commit>` | Sync vendored generic skills from `github.com/bajor/skills` (`skills.lock.json`) |
 
