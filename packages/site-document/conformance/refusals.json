@@ -1,0 +1,549 @@
+{
+  "formatVersion": 1,
+  "refusals": [
+    {
+      "id": "document-exceeds-8192-bytes",
+      "rule": "document.max_utf8_bytes",
+      "expectedField": "$",
+      "expectedLimit": "document.max_utf8_bytes",
+      "description": "Document of 8,193 UTF-8 bytes exceeds the 8,192-byte cap",
+      "raw": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    {\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "document-invalid-utf8",
+      "rule": "document.valid_utf8",
+      "expectedField": "$",
+      "expectedLimit": "document.valid_utf8",
+      "description": "Raw input bytes containing an invalid UTF-8 octet",
+      "rawBytes": [123, 255, 125]
+    },
+    {
+      "id": "document-invalid-json",
+      "rule": "document.valid_json",
+      "expectedField": "$",
+      "expectedLimit": "document.valid_json",
+      "description": "Malformed JSON syntax",
+      "raw": "{\"format\": 1, \"name\": \"Broken\""
+    },
+    {
+      "id": "document-trailing-tokens",
+      "rule": "document.valid_json",
+      "expectedField": "$",
+      "expectedLimit": "document.valid_json",
+      "description": "Valid JSON followed by trailing garbage",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]} trailing"
+    },
+    {
+      "id": "document-root-array",
+      "rule": "document.root_object",
+      "expectedField": "$",
+      "expectedLimit": "document.root_object",
+      "description": "Root JSON value is an array instead of an object",
+      "raw": "[]"
+    },
+    {
+      "id": "document-duplicate-root-key",
+      "rule": "document.duplicate_key",
+      "expectedField": "name",
+      "expectedLimit": "document.duplicate_key",
+      "description": "Duplicate root key 'name'",
+      "raw": "{\"format\":1,\"name\":\"First\",\"name\":\"Second\",\"matches\":[\"https://forum.example.com/*\"],\"items\":[{\"container\":\"article\",\"text\":[\"p\"]}]}"
+    },
+    {
+      "id": "document-duplicate-item-key",
+      "rule": "document.duplicate_key",
+      "expectedField": "items[0].container",
+      "expectedLimit": "document.duplicate_key",
+      "description": "Duplicate nested key 'container' in items[0]",
+      "raw": "{\"format\":1,\"name\":\"Forum\",\"matches\":[\"https://forum.example.com/*\"],\"items\":[{\"container\":\"article\",\"container\":\"div\",\"text\":[\"p\"]}]}"
+    },
+    {
+      "id": "document-unknown-key-question",
+      "rule": "document.unknown_key",
+      "expectedField": "question",
+      "expectedLimit": "document.unknown_key",
+      "description": "Unknown field carrying a filter question (B4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}], \"question\": \"Is this spam?\"}"
+    },
+    {
+      "id": "document-unknown-key-answer",
+      "rule": "document.unknown_key",
+      "expectedField": "answer",
+      "expectedLimit": "document.unknown_key",
+      "description": "Unknown field carrying an answer label (B4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}], \"answer\": \"Yes\"}"
+    },
+    {
+      "id": "document-unknown-key-threshold",
+      "rule": "document.unknown_key",
+      "expectedField": "threshold",
+      "expectedLimit": "document.unknown_key",
+      "description": "Unknown field carrying a threshold (B4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}], \"threshold\": 0.7}"
+    },
+    {
+      "id": "document-unknown-key-prose",
+      "rule": "document.unknown_key",
+      "expectedField": "description",
+      "expectedLimit": "document.unknown_key",
+      "description": "Unknown field carrying prose beyond name (B4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}], \"description\": \"Curated forum extractor\"}"
+    },
+    {
+      "id": "document-unknown-item-key",
+      "rule": "document.unknown_key",
+      "expectedField": "items[0].label",
+      "expectedLimit": "document.unknown_key",
+      "description": "Unknown field inside items[0]",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\"], \"label\": \"extra\"}]}"
+    },
+    {
+      "id": "document-missing-matches",
+      "rule": "document.required_field",
+      "expectedField": "matches",
+      "expectedLimit": "document.required_field",
+      "description": "Missing required root field 'matches'",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "document-missing-item-text",
+      "rule": "document.required_field",
+      "expectedField": "items[0].text",
+      "expectedLimit": "document.required_field",
+      "description": "Missing required nested field 'items[0].text'",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\"}]}"
+    },
+    {
+      "id": "format-string-type",
+      "rule": "format.type_integer",
+      "expectedField": "format",
+      "expectedLimit": "format.type_integer",
+      "description": "format given as string instead of integer",
+      "raw": "{\"format\": \"1\", \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "format-float-type",
+      "rule": "format.type_integer",
+      "expectedField": "format",
+      "expectedLimit": "format.type_integer",
+      "description": "format given as non-integer number",
+      "raw": "{\"format\": 1.5, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "format-unsupported-version-2",
+      "rule": "format.exact_value",
+      "expectedField": "format",
+      "expectedLimit": "format.exact_value",
+      "description": "Newer format version 2 must be refused, never guessed",
+      "raw": "{\"format\": 2, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-non-string",
+      "rule": "name.type_string",
+      "expectedField": "name",
+      "expectedLimit": "name.type_string",
+      "description": "name given as integer instead of string",
+      "raw": "{\"format\": 1, \"name\": 42, \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-bidi-override",
+      "rule": "name.forbidden_chars",
+      "expectedField": "name",
+      "expectedLimit": "name.forbidden_chars",
+      "description": "name contains bidirectional override character U+202E",
+      "raw": "{\"format\": 1, \"name\": \"Example \\u202eForum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-control-char",
+      "rule": "name.forbidden_chars",
+      "expectedField": "name",
+      "expectedLimit": "name.forbidden_chars",
+      "description": "name contains ASCII control character U+0007",
+      "raw": "{\"format\": 1, \"name\": \"Example\\u0007Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-empty",
+      "rule": "name.min_length",
+      "expectedField": "name",
+      "expectedLimit": "name.min_length",
+      "description": "name is empty string",
+      "raw": "{\"format\": 1, \"name\": \"\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-exceeds-60-chars",
+      "rule": "name.max_length",
+      "expectedField": "name",
+      "expectedLimit": "name.max_length",
+      "description": "name of 61 characters after NFC normalization",
+      "raw": "{\"format\": 1, \"name\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-leading-space",
+      "rule": "name.spacing",
+      "expectedField": "name",
+      "expectedLimit": "name.spacing",
+      "description": "name has a leading space",
+      "raw": "{\"format\": 1, \"name\": \" Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-repeated-space",
+      "rule": "name.spacing",
+      "expectedField": "name",
+      "expectedLimit": "name.spacing",
+      "description": "name has repeated spaces",
+      "raw": "{\"format\": 1, \"name\": \"Example  Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "name-disallowed-punctuation",
+      "rule": "name.allowed_chars",
+      "expectedField": "name",
+      "expectedLimit": "name.allowed_chars",
+      "description": "name contains characters outside the allowlist (< and >)",
+      "raw": "{\"format\": 1, \"name\": \"Example <Forum>\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-not-array",
+      "rule": "matches.type_array",
+      "expectedField": "matches",
+      "expectedLimit": "matches.type_array",
+      "description": "matches given as string instead of array",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": \"https://forum.example.com/*\", \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-empty",
+      "rule": "matches.min_items",
+      "expectedField": "matches",
+      "expectedLimit": "matches.min_items",
+      "description": "matches array has 0 patterns",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-exceeds-4",
+      "rule": "matches.max_items",
+      "expectedField": "matches",
+      "expectedLimit": "matches.max_items",
+      "description": "matches array has 5 patterns (limit is 4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://a.example.com/*\", \"https://b.example.com/*\", \"https://c.example.com/*\", \"https://d.example.com/*\", \"https://e.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-item-non-string",
+      "rule": "matches.item_type_string",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.item_type_string",
+      "description": "matches[0] is an integer instead of a string",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [123], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-http-scheme",
+      "rule": "matches.scheme_https",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.scheme_https",
+      "description": "matches[0] uses http:// instead of https://",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"http://forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-all-urls",
+      "rule": "matches.scheme_https",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.scheme_https",
+      "description": "matches[0] uses <all_urls>",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"<all_urls>\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-missing-path",
+      "rule": "matches.path_required",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.path_required",
+      "description": "matches[0] omits the leading path slash",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-credentials",
+      "rule": "matches.no_credentials",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_credentials",
+      "description": "matches[0] includes userinfo credentials",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://user:pass@example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-port",
+      "rule": "matches.no_port",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_port",
+      "description": "matches[0] includes an explicit port",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com:8443/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-ipv4-literal",
+      "rule": "matches.no_ip_literal",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_ip_literal",
+      "description": "matches[0] uses an IPv4 literal host",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://127.0.0.1/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-ipv6-literal",
+      "rule": "matches.no_ip_literal",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_ip_literal",
+      "description": "matches[0] uses an IPv6 literal host",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://[::1]/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-wildcard-host",
+      "rule": "matches.no_wildcard_host",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_wildcard_host",
+      "description": "matches[0] uses a wildcard host",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://*.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-uppercase-host",
+      "rule": "matches.host_lowercase",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.host_lowercase",
+      "description": "matches[0] contains uppercase letters in host",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://Forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-host-too-short",
+      "rule": "matches.host_min_length",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.host_min_length",
+      "description": "matches[0] host has 3 characters (minimum is 4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://a.b/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-host-too-long",
+      "rule": "matches.host_max_length",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.host_max_length",
+      "description": "matches[0] host has 254 characters (maximum is 253)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-host-no-dot",
+      "rule": "matches.host_dot_required",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.host_dot_required",
+      "description": "matches[0] host contains no dot",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://localhost/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-host-invalid-label",
+      "rule": "matches.host_syntax",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.host_syntax",
+      "description": "matches[0] host has a DNS label starting with hyphen",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://-bad.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-public-suffix-co-uk",
+      "rule": "matches.registrable_domain",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.registrable_domain",
+      "description": "matches[0] host co.uk is a bare ICANN public suffix",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://co.uk/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-public-suffix-github-io",
+      "rule": "matches.registrable_domain",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.registrable_domain",
+      "description": "matches[0] host github.io is a bare private public suffix",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://github.io/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-path-whitespace",
+      "rule": "matches.path_syntax",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.path_syntax",
+      "description": "matches[0] path contains whitespace",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/bad path/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-path-mid-wildcard",
+      "rule": "matches.path_wildcard_final_only",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.path_wildcard_final_only",
+      "description": "matches[0] path places wildcard '*' before the end",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*/posts\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "items-not-array",
+      "rule": "items.type_array",
+      "expectedField": "items",
+      "expectedLimit": "items.type_array",
+      "description": "items given as object instead of array",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": {}}"
+    },
+    {
+      "id": "items-empty",
+      "rule": "items.min_items",
+      "expectedField": "items",
+      "expectedLimit": "items.min_items",
+      "description": "items array has 0 rules",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": []}"
+    },
+    {
+      "id": "items-exceeds-8",
+      "rule": "items.max_items",
+      "expectedField": "items",
+      "expectedLimit": "items.max_items",
+      "description": "items array has 9 rules (limit is 8)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.r0\", \"text\": [\"p\"]}, {\"container\": \"article.r1\", \"text\": [\"p\"]}, {\"container\": \"article.r2\", \"text\": [\"p\"]}, {\"container\": \"article.r3\", \"text\": [\"p\"]}, {\"container\": \"article.r4\", \"text\": [\"p\"]}, {\"container\": \"article.r5\", \"text\": [\"p\"]}, {\"container\": \"article.r6\", \"text\": [\"p\"]}, {\"container\": \"article.r7\", \"text\": [\"p\"]}, {\"container\": \"article.r8\", \"text\": [\"p\"]}]}"
+    },
+    {
+      "id": "items-entry-not-object",
+      "rule": "items.item_type_object",
+      "expectedField": "items[0]",
+      "expectedLimit": "items.item_type_object",
+      "description": "items[0] is a string instead of an object",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [\"article.thread\"]}"
+    },
+    {
+      "id": "items-container-not-string",
+      "rule": "items.container_type_string",
+      "expectedField": "items[0].container",
+      "expectedLimit": "items.container_type_string",
+      "description": "items[0].container is an integer instead of a string",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": 123, \"text\": [\"p\"]}]}"
+    },
+    {
+      "id": "items-text-not-array",
+      "rule": "items.text_type_array",
+      "expectedField": "items[0].text",
+      "expectedLimit": "items.text_type_array",
+      "description": "items[0].text is a string instead of an array",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article\", \"text\": \"p\"}]}"
+    },
+    {
+      "id": "items-text-empty",
+      "rule": "items.text_min_items",
+      "expectedField": "items[0].text",
+      "expectedLimit": "items.text_min_items",
+      "description": "items[0].text has 0 selectors",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article\", \"text\": []}]}"
+    },
+    {
+      "id": "items-text-exceeds-4",
+      "rule": "items.text_max_items",
+      "expectedField": "items[0].text",
+      "expectedLimit": "items.text_max_items",
+      "description": "items[0].text has 5 selectors (limit is 4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article\", \"text\": [\"p.a\", \"p.b\", \"p.c\", \"p.d\", \"p.e\"]}]}"
+    },
+    {
+      "id": "items-text-entry-not-string",
+      "rule": "items.text_item_type_string",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "items.text_item_type_string",
+      "description": "items[0].text[0] is an integer instead of a string",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article\", \"text\": [42]}]}"
+    },
+    {
+      "id": "selector-empty",
+      "rule": "selector.min_length",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.min_length",
+      "description": "Empty selector string",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-exceeds-120-chars",
+      "rule": "selector.max_length",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.max_length",
+      "description": "Selector of 121 characters exceeds the 120-character cap",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb a.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-universal",
+      "rule": "selector.no_universal",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.no_universal",
+      "description": "Universal selector '*' is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"div > *\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-pseudo-class",
+      "rule": "selector.no_pseudo",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "selector.no_pseudo",
+      "description": "Pseudo-class ':not(.ad)' is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"p:not(.ad)\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-comma-combinator",
+      "rule": "selector.combinator_syntax",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.combinator_syntax",
+      "description": "Comma selector list is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article, section\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-sibling-combinator",
+      "rule": "selector.combinator_syntax",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "selector.combinator_syntax",
+      "description": "Sibling combinator '+' is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2 + p\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-too-many-combinators",
+      "rule": "selector.max_combinators",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.max_combinators",
+      "description": "Selector with 4 combinators exceeds max 3",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"main > section > div > article > p\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-too-many-qualifiers",
+      "rule": "selector.max_qualifiers",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.max_qualifiers",
+      "description": "Simple selector with 4 qualifiers exceeds max 3",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.a.b.c.d\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-type-too-long",
+      "rule": "selector.type_syntax",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.type_syntax",
+      "description": "Type selector of 17 chars exceeds max 16",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"aaaaaaaaaaaaaaaaa\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-class-name-too-long",
+      "rule": "selector.name_syntax",
+      "expectedField": "items[0].container",
+      "expectedLimit": "selector.name_syntax",
+      "description": "Class name of 65 chars exceeds max 64",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \".aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-attribute-substring-op",
+      "rule": "selector.attribute_syntax",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "selector.attribute_syntax",
+      "description": "Non-equality attribute operator '*=' is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"div[data-role*=\\\"post\\\"]\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-attrname-invalid",
+      "rule": "selector.attrname_syntax",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "selector.attrname_syntax",
+      "description": "Attribute name with digit/uppercase violates a-z and '-' rule",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"div[data-Test1=\\\"post\\\"]\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "selector-quoted-backslash",
+      "rule": "selector.quoted_syntax",
+      "expectedField": "items[0].text[0]",
+      "expectedLimit": "selector.quoted_syntax",
+      "description": "Quoted attribute value containing backslash is forbidden",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://forum.example.com/*\", \"https://m.forum.example.com/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"div[data-role=\\\"a\\\\b\\\"]\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    }
+  ]
+}

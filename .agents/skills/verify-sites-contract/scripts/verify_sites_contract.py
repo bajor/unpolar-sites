@@ -331,9 +331,18 @@ def _check_extra_dynamic_patterns(path: Path, label: str) -> list[str]:
 
 def _check_single_purity_file(repo_root: Path, path: Path, rel: Path, suffix: str = "") -> list[str]:
     is_contract = len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
+    is_site_document = (
+        len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "site-document"
+    )
     plugin_root = (repo_root / "plugins" / rel.parts[1]) if rel.parts[0] == "plugins" else None
     label = f"{rel.as_posix()}{suffix}"
-    errs = SOURCE_CHECKS.check_file_purity(path, label=label, is_contract=is_contract, plugin_root=plugin_root)
+    errs = SOURCE_CHECKS.check_file_purity(
+        path,
+        label=label,
+        is_contract=is_contract,
+        is_site_document=is_site_document,
+        plugin_root=plugin_root,
+    )
     for extra in _check_extra_dynamic_patterns(path, label):
         if extra not in errs:
             errs.append(extra)
@@ -395,11 +404,11 @@ def _scan_r2_entry(rel: Path, text: str | None, suffix_note: str = "") -> list[s
 
 
 def _check_r2_surfaces(repo_root: Path) -> Any:
-    """ADR-0055 / ADR-0068: reject documents/, plugins/youtube, SiteDocument, and collection controls."""
+    """ADR-0055 / ADR-0068 / ADR-0098: reject plugins/youtube and minus/collection controls."""
     errors = list(SOURCE_CHECKS.check_r1_scope(repo_root))
     for path in R.list_repo_files(repo_root):
         rel = path.relative_to(repo_root)
-        if rel.as_posix().startswith(("documents/", "plugins/youtube/")):
+        if rel.as_posix().startswith("plugins/youtube/"):
             continue
         text = path.read_text(encoding="utf-8", errors="replace") if rel.suffix in (*R.TS_EXTENSIONS, ".json") else None
         errors.extend(_scan_r2_entry(rel, text))
@@ -745,9 +754,9 @@ def _init_selftest_fixture(path: Path) -> None:
 def _selftest_mutators() -> dict[str, list[tuple[str, str | None, str]]]:
     return {
         "Zero R2+ scope in R1": [
-            ("documents/x.json", "{}\n", "R1-SCOPE:"),
             ("plugins/youtube/plugin.json", "{}\n", "R1-SCOPE:"),
-            ("packages/contract/src/r2.ts", "export interface SiteDocument { id: string }\n", "R1-SCOPE:"),
+            ("packages/contract/src/r2.ts", "export interface CollectionChoice { id: string }\n", "R1-SCOPE:"),
+            ("plugins/x/src/minus.ts", "export function recordMinus(): void {}\n", "R1-SCOPE:"),
         ],
         "DOM knowledge only & zero consumer coupling": [
             ("plugins/x/src/index.ts", "export const x = browser.runtime.sendMessage({});\n", "PURE-01:"),

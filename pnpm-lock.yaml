@@ -38,6 +38,8 @@ importers:
 
   packages/contract: {}
 
+  packages/site-document: {}
+
   plugins/instagram:
     dependencies:
       '@unpolar/sites-contract':

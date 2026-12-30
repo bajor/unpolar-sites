@@ -1,0 +1,289 @@
+{
+  "formatVersion": 1,
+  "schema": "./site-document.schema.json",
+  "conformanceFixtures": {
+    "valid": "../conformance/valid.example.json",
+    "refusals": "../conformance/refusals.json"
+  },
+  "publicSuffixList": {
+    "path": "../data/public_suffix_list.dat",
+    "revision": "a41d76414645d0089818616ea680f45238f35c83",
+    "sha256": "09b3c047888590d40e413a2e8a80beeb7a482c3c3b17be93d70210bcfec5a6c4",
+    "license": "MPL-2.0"
+  },
+  "bounds": {
+    "maxDocumentUtf8Bytes": 8192,
+    "format": 1,
+    "nameMinCharsNfc": 1,
+    "nameMaxCharsNfc": 60,
+    "nameAllowedPunctuation": ".,:;!?()&'+/-",
+    "matchesMinItems": 1,
+    "matchesMaxItems": 4,
+    "hostMinChars": 4,
+    "hostMaxChars": 253,
+    "itemsMinRules": 1,
+    "itemsMaxRules": 8,
+    "itemTextMinSelectors": 1,
+    "itemTextMaxSelectors": 4,
+    "selectorMinChars": 1,
+    "selectorMaxChars": 120,
+    "selectorMaxCombinators": 3,
+    "selectorMaxQualifiers": 3,
+    "selectorTypeMinChars": 1,
+    "selectorTypeMaxChars": 16,
+    "selectorNameMinChars": 1,
+    "selectorNameMaxChars": 64,
+    "selectorAttrNameMinChars": 1,
+    "selectorAttrNameMaxChars": 32,
+    "selectorQuotedMinChars": 1,
+    "selectorQuotedMaxChars": 64
+  },
+  "limits": {
+    "document.max_utf8_bytes": {
+      "field": "$",
+      "max": 8192,
+      "description": "The whole document is at most 8,192 UTF-8 bytes."
+    },
+    "document.valid_utf8": {
+      "field": "$",
+      "description": "Raw input bytes must be valid UTF-8."
+    },
+    "document.valid_json": {
+      "field": "$",
+      "description": "Input must be valid JSON with no trailing tokens."
+    },
+    "document.root_object": {
+      "field": "$",
+      "description": "Root JSON value must be an object."
+    },
+    "document.duplicate_key": {
+      "field": "*",
+      "description": "Object keys must not repeat at any nesting level."
+    },
+    "document.unknown_key": {
+      "field": "*",
+      "description": "Only fields defined by the format table are allowed."
+    },
+    "document.required_field": {
+      "field": "*",
+      "description": "Every required field must be present."
+    },
+    "format.type_integer": {
+      "field": "format",
+      "description": "format must be a JSON integer."
+    },
+    "format.exact_value": {
+      "field": "format",
+      "value": 1,
+      "description": "format must be exactly 1."
+    },
+    "name.type_string": {
+      "field": "name",
+      "description": "name must be a JSON string."
+    },
+    "name.forbidden_chars": {
+      "field": "name",
+      "description": "name must contain no control, formatting, bidirectional, line/paragraph separator, surrogate, private-use, or unassigned character."
+    },
+    "name.min_length": {
+      "field": "name",
+      "min": 1,
+      "description": "name must have at least 1 Unicode character after NFC normalization."
+    },
+    "name.max_length": {
+      "field": "name",
+      "max": 60,
+      "description": "name must have at most 60 Unicode characters after NFC normalization."
+    },
+    "name.spacing": {
+      "field": "name",
+      "description": "name must have no leading, trailing, or repeated ASCII space."
+    },
+    "name.allowed_chars": {
+      "field": "name",
+      "description": "name may contain only Unicode letters, decimal digits, ASCII spaces, and .,:;!?()&'+/-."
+    },
+    "matches.type_array": {
+      "field": "matches",
+      "description": "matches must be a JSON array."
+    },
+    "matches.min_items": {
+      "field": "matches",
+      "min": 1,
+      "description": "matches must contain at least 1 pattern."
+    },
+    "matches.max_items": {
+      "field": "matches",
+      "max": 4,
+      "description": "matches must contain at most 4 patterns."
+    },
+    "matches.item_type_string": {
+      "field": "matches[]",
+      "description": "Each entry in matches must be a JSON string."
+    },
+    "matches.scheme_https": {
+      "field": "matches[]",
+      "description": "Each pattern must begin with literal https://."
+    },
+    "matches.path_required": {
+      "field": "matches[]",
+      "description": "Each pattern must include a path starting with / after the host."
+    },
+    "matches.no_credentials": {
+      "field": "matches[]",
+      "description": "Host authority must not include credentials (@)."
+    },
+    "matches.no_port": {
+      "field": "matches[]",
+      "description": "Host authority must not include a port (:)."
+    },
+    "matches.no_ip_literal": {
+      "field": "matches[]",
+      "description": "Host must not be an IPv4 or IPv6 literal."
+    },
+    "matches.no_wildcard_host": {
+      "field": "matches[]",
+      "description": "Host must not contain a wildcard (*)."
+    },
+    "matches.host_lowercase": {
+      "field": "matches[]",
+      "description": "Host must be lowercase."
+    },
+    "matches.host_min_length": {
+      "field": "matches[]",
+      "min": 4,
+      "description": "Host must be at least 4 characters."
+    },
+    "matches.host_max_length": {
+      "field": "matches[]",
+      "max": 253,
+      "description": "Host must be at most 253 characters."
+    },
+    "matches.host_dot_required": {
+      "field": "matches[]",
+      "description": "Host must contain at least one dot."
+    },
+    "matches.host_syntax": {
+      "field": "matches[]",
+      "description": "Host must consist of valid dot-separated lowercase DNS labels."
+    },
+    "matches.registrable_domain": {
+      "field": "matches[]",
+      "description": "Host must resolve to a registrable domain under the pinned Public Suffix List."
+    },
+    "matches.path_syntax": {
+      "field": "matches[]",
+      "description": "Path must not contain whitespace, control/format characters, or #."
+    },
+    "matches.path_wildcard_final_only": {
+      "field": "matches[]",
+      "description": "Path wildcard * is permitted only as the final character."
+    },
+    "items.type_array": {
+      "field": "items",
+      "description": "items must be a JSON array."
+    },
+    "items.min_items": {
+      "field": "items",
+      "min": 1,
+      "description": "items must contain at least 1 rule."
+    },
+    "items.max_items": {
+      "field": "items",
+      "max": 8,
+      "description": "items must contain at most 8 rules."
+    },
+    "items.item_type_object": {
+      "field": "items[]",
+      "description": "Each rule in items must be a JSON object."
+    },
+    "items.container_type_string": {
+      "field": "items[].container",
+      "description": "container must be a JSON string."
+    },
+    "items.text_type_array": {
+      "field": "items[].text",
+      "description": "text must be a JSON array."
+    },
+    "items.text_min_items": {
+      "field": "items[].text",
+      "min": 1,
+      "description": "text must contain at least 1 selector."
+    },
+    "items.text_max_items": {
+      "field": "items[].text",
+      "max": 4,
+      "description": "text must contain at most 4 selectors."
+    },
+    "items.text_item_type_string": {
+      "field": "items[].text[]",
+      "description": "Each entry in text must be a JSON string."
+    }
+  },
+  "selectorGrammar": {
+    "productions": {
+      "selector": "simple { (\" \" | \" > \") simple }0,3",
+      "simple": "[type] { class | id | attribute }0,3 (never empty)",
+      "type": "1 to 16 lowercase letters or digits, starting with a letter",
+      "class": "\".\" name",
+      "id": "\"#\" name",
+      "attribute": "\"[\" attrname \"=\" quoted \"]\"",
+      "attrname": "1 to 32 characters of a-z and \"-\"",
+      "quoted": "a double-quoted value of 1 to 64 characters, with no quote, backslash or control character",
+      "name": "1 to 64 characters of letters, digits, \"_\" and \"-\""
+    },
+    "rules": {
+      "selector.min_length": {
+        "min": 1,
+        "description": "Selector must be at least 1 character."
+      },
+      "selector.max_length": {
+        "max": 120,
+        "description": "Selector must be at most 120 characters."
+      },
+      "selector.no_universal": {
+        "description": "Universal selector * is forbidden."
+      },
+      "selector.no_pseudo": {
+        "description": "Pseudo-classes (:) and pseudo-elements (::) are forbidden."
+      },
+      "selector.combinator_syntax": {
+        "description": "Only single-space (\" \") and child (\" > \") combinators are allowed; commas, sibling combinators, bare >, and leading/trailing/repeated spaces are forbidden."
+      },
+      "selector.max_combinators": {
+        "max": 3,
+        "description": "Selector may contain at most 3 combinators (at most 4 simple selectors)."
+      },
+      "selector.max_qualifiers": {
+        "max": 3,
+        "description": "Each simple selector may contain at most 3 qualifiers (class, id, or attribute)."
+      },
+      "selector.type_syntax": {
+        "min": 1,
+        "max": 16,
+        "pattern": "^[a-z][a-z0-9]{0,15}$",
+        "description": "Type selector must be 1 to 16 lowercase ASCII letters or digits, starting with a letter."
+      },
+      "selector.name_syntax": {
+        "min": 1,
+        "max": 64,
+        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "description": "Class or id name must be 1 to 64 characters of ASCII letters, digits, _ and -."
+      },
+      "selector.attribute_syntax": {
+        "description": "Attribute selector must use exact double-quoted equality [attrname=\"quoted\"]."
+      },
+      "selector.attrname_syntax": {
+        "min": 1,
+        "max": 32,
+        "pattern": "^[a-z-]{1,32}$",
+        "description": "Attribute name must be 1 to 32 characters of a-z and -."
+      },
+      "selector.quoted_syntax": {
+        "min": 1,
+        "max": 64,
+        "description": "Quoted attribute value must be 1 to 64 characters with no quote, backslash, or control character."
+      }
+    }
+  }
+}

@@ -72,4 +72,36 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ["packages/site-document/src/**/*.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...FORBIDDEN_PLUGIN_GLOBALS,
+        { name: "document", message: "PURE-01: site-document validator must not access DOM APIs" },
+        { name: "window", message: "PURE-01: site-document validator must not access DOM APIs" },
+        { name: "DOMParser", message: "PURE-01: site-document validator must not access DOM APIs" },
+        { name: "Date", message: "PURE-01: site-document validator must not access clock APIs" },
+        {
+          name: "performance",
+          message: "PURE-01: site-document validator must not access clock APIs",
+        },
+        {
+          name: "setTimeout",
+          message: "PURE-01: site-document validator must not access timer APIs",
+        },
+        {
+          name: "setInterval",
+          message: "PURE-01: site-document validator must not access timer APIs",
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportExpression",
+          message: "PURE-01: dynamic import() is forbidden in site-document validator",
+        },
+      ],
+    },
+  },
 );

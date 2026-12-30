@@ -2,6 +2,8 @@
 # Any non-main diff touching one of these paths requires maintainer approval via GitHub Environment 'protected-paths'.
 protected_paths:
   - packages/contract/**
+  - packages/site-document/**
+  - documents/**
   - plugins/**/plugin.json
   - package.json
   - pnpm-lock.yaml

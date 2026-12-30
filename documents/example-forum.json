@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Example Forum",
+  "matches": ["https://forum.example.com/*", "https://m.forum.example.com/*"],
+  "items": [
+    {
+      "container": "article.thread",
+      "text": ["h2.thread-title", "div.thread-excerpt"]
+    },
+    {
+      "container": "li.comment",
+      "text": ["div.comment-body"]
+    }
+  ]
+}

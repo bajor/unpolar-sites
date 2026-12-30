@@ -1,24 +1,26 @@
 # AGENTS.md: github.com/bajor/unpolar-sites
 
 This repository holds unpolar's site plugins (`architecture section 6`,
-`ADR-0038`, `ADR-0062`, `ADR-0068`): the versioned `SitePlugin` contract
-package (`packages/contract/`, `@unpolar/sites-contract`, `packages/contract/VERSION`)
-and the bundled R1 site plugins (`plugins/x` and `plugins/instagram`) with
-their `plugin.json` manifests and synthetic DOM fixtures. `github.com/bajor/unpolar`
-pins each release tarball over HTTPS from `github.com/bajor/unpolar-sites`
-in `package.json` and `pnpm-lock.yaml`; this repository depends on no other
-unpolar repository.
+`ADR-0038`, `ADR-0062`, `ADR-0068`, `ADR-0098`): the versioned `SitePlugin`
+contract package (`packages/contract/`, `@unpolar/sites-contract`,
+`packages/contract/VERSION`), the declarative `format: 1` site-document
+package (`packages/site-document/`, `@unpolar/site-document`, schema, pure
+validator, pinned Mozilla PSL, and conformance fixtures), validated published
+documents (`documents/`), and the bundled R1 site plugins (`plugins/x` and
+`plugins/instagram`) with their `plugin.json` manifests and synthetic DOM
+fixtures. `github.com/bajor/unpolar` pins each release tarball over HTTPS from
+`github.com/bajor/unpolar-sites` in `package.json` and `pnpm-lock.yaml`; this
+repository depends on no other unpolar repository.
 
-Imported site documents, the site-document schema/validator/conformance
-fixtures (`SITE-02`, `REQ-IMPORTED-SITES`), the site-document engine,
-`documents/`, `plugins/youtube`, and minus/collection controls are **deferred
-to R2+ (`ADR-0055`, `ADR-0058`, `ADR-0062`, `ADR-0068`)** and must never be
-added in R1.
+`plugins/youtube` and minus/collection controls are **deferred/excluded from
+R1 (`ADR-0055`, `ADR-0062`, `ADR-0068`, `ADR-0081`)** and must never be added
+in R1.
 
 ## Hard R1 Guardrails (NEVER VIOLATE)
 
-- **Zero R2+ scope in R1:** never add `SiteDocument` schemas, validators,
-  engines, `documents/`, `plugins/youtube`, or collection/minus controls in R1.
+- **Zero R2+ scope in R1:** never add `plugins/youtube` or collection/minus
+  controls (`CollectionChoice`, `FeedbackEvent`, `CapturedContent`,
+  `MinusControl`) in R1 (`ADR-0055`, `ADR-0068`, `ADR-0098`).
 - **DOM knowledge only & zero consumer coupling:** a plugin exposes page
   matching, item discovery, bounded text-source extraction, identity/revision,
   a virtualized snapshot hook, and presentation anchors (`SitePlugin` plus
@@ -63,6 +65,7 @@ added in R1.
   Vitest (`BDD-01` tests tagged with `@task-<ID>` and `REQ-*` IDs), and
   `fast-check` (`PROP-01`).
 - **Protected paths (`POL-01` / `PKG-01` / `SKL-02`):** `packages/contract/**`,
+  `packages/site-document/**`, `documents/**`,
   `plugins/**/plugin.json`, `package.json`, `pnpm-lock.yaml`,
   `pnpm-workspace.yaml`, `tsconfig*.json`, `eslint.config.*`, `Makefile`,
   `licenses.yaml`, `.github/workflows/**`, `.githooks/**`, `skills.lock.json`,
@@ -75,13 +78,13 @@ added in R1.
   (`DIAG-01`), and `ci-gate`.
 - **Releases (`REL-02` on `github.com/bajor/unpolar-sites`):** every
   green merge to `main` changing shipped paths (`packages/contract/**`,
-  `plugins/**`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`,
-  `tsconfig*.json`) tags `vMAJOR.MINOR.0` (`MAJOR` iff
+  `packages/site-document/**`, `plugins/**`, `package.json`, `pnpm-lock.yaml`,
+  `pnpm-workspace.yaml`, `tsconfig*.json`) tags `vMAJOR.MINOR.0` (`MAJOR` iff
   `packages/contract/VERSION` rose, `MINOR` otherwise; docs-only merges tag
   nothing), packs deterministic `unpolar-sites-v<MAJOR>.<MINOR>.0.tgz` (`pnpm
-  pack`, excluding `devDependencies` and test fixtures), emits `SHA256SUMS` and
-  `release.json` (including `req_tags` for offline `TRACE-01` in `unpolar`),
-  and publishes the immutable native GitHub Release directly on
+  pack`, excluding `devDependencies` and plugin test fixtures), emits
+  `SHA256SUMS` and `release.json` (including `req_tags` for offline `TRACE-01`
+  in `unpolar`), and publishes the immutable native GitHub Release directly on
   `github.com/bajor/unpolar-sites` via `GITHUB_TOKEN`. Never move, delete, or
   reuse a tag, and never name consumers here.
 

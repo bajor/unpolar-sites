@@ -73,7 +73,18 @@ FORBIDDEN_IMPORT_MODULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-FORBIDDEN_R2_PATHS = ("documents", "plugins/youtube")
+FORBIDDEN_R2_PATHS = ("plugins/youtube",)
+
+FORBIDDEN_VALIDATOR_RUNTIME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("document.*", re.compile(r"\bdocument\.[A-Za-z_]\w*")),
+    ("window.*", re.compile(r"\bwindow\.[A-Za-z_]\w*")),
+    ("DOMParser", re.compile(r"\bDOMParser\b")),
+    ("Date", re.compile(r"\bDate\b")),
+    ("performance", re.compile(r"\bperformance\b")),
+    ("setTimeout", re.compile(r"\bsetTimeout\s*\(")),
+    ("setInterval", re.compile(r"\bsetInterval\s*\(")),
+    ("Math.random", re.compile(r"\bMath\.random\s*\(")),
+)
 
 
 def _iter_ts_comments(text: str) -> list[tuple[int, str]]:
@@ -91,6 +102,14 @@ def _strip_ts_comments(text: str) -> str:
         if match.group("line_comment") is not None or match.group("block_comment") is not None:
             return "\n" * match.group(0).count("\n")
         return match.group(0)
+
+    return TS_TOKEN_RE.sub(_replace, text)
+
+
+def _strip_ts_comments_and_strings(text: str) -> str:
+    """Remove TS/JS comments and string literals so identifier scans ignore string data."""
+    def _replace(match: re.Match[str]) -> str:
+        return "\n" * match.group(0).count("\n")
 
     return TS_TOKEN_RE.sub(_replace, text)
 
@@ -163,7 +182,7 @@ def check_lint_and_size(
 
 def _is_purity_target(rel: Path) -> bool:
     parts = rel.parts
-    if len(parts) >= 3 and parts[0] == "packages" and parts[1] == "contract" and parts[2] == "src":
+    if len(parts) >= 3 and parts[0] == "packages" and parts[1] in {"contract", "site-document"} and parts[2] == "src":
         return True
     return len(parts) >= 3 and parts[0] == "plugins" and parts[2] == "src"
 
@@ -204,6 +223,7 @@ def check_file_purity(
     *,
     label: str,
     is_contract: bool = False,
+    is_site_document: bool = False,
     plugin_root: Path | None = None,
 ) -> list[str]:
     """Inspect a single TypeScript/JavaScript source file for PURE-01 and DEP-01 violations."""
@@ -220,7 +240,7 @@ def check_file_purity(
                 path,
                 specifier,
                 label=label,
-                is_contract=is_contract,
+                is_contract=is_contract or is_site_document,
                 plugin_root=plugin_root,
             )
             if rel_err is not None:
@@ -233,9 +253,10 @@ def check_file_purity(
                 )
                 break
         else:
-            if is_contract:
+            if is_contract or is_site_document:
+                pkg_label = "@unpolar/site-document" if is_site_document else "@unpolar/sites-contract"
                 errors.append(
-                    f"DEP-01: {label}: @unpolar/sites-contract must have zero external imports (found '{specifier}')"
+                    f"DEP-01: {label}: {pkg_label} must have zero external imports (found '{specifier}')"
                 )
             elif specifier != "@unpolar/sites-contract":
                 errors.append(
@@ -247,6 +268,14 @@ def check_file_purity(
             errors.append(
                 f"PURE-01: {label}: forbidden runtime capability '{api_name}' in site contract/plugin"
             )
+
+    if is_site_document:
+        identifiers_only = _strip_ts_comments_and_strings(text)
+        for api_name, pattern in FORBIDDEN_VALIDATOR_RUNTIME_PATTERNS:
+            if pattern.search(identifiers_only):
+                errors.append(
+                    f"PURE-01: {label}: forbidden DOM/clock/random API '{api_name}' in site-document validator"
+                )
 
     return errors
 
@@ -266,21 +295,35 @@ def check_purity(
 ) -> list[str]:
     """Enforce PURE-01 and DEP-01 across packages/contract/src and plugins/*/src."""
     if files is not None:
+        resolved_root = root.resolve()
         errors: list[str] = []
         for path in files:
             if not path.is_file():
                 errors.append(f"PURE-01: {path.as_posix()}: file does not exist")
                 continue
-            rel = path.relative_to(root) if path.is_relative_to(root) else path
+            resolved_path = path.resolve()
+            rel = (
+                resolved_path.relative_to(resolved_root)
+                if resolved_path.is_relative_to(resolved_root)
+                else path
+            )
             is_contract = (
                 len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
             )
-            plugin_root = _resolve_plugin_root(root, rel) if path.is_relative_to(root) else None
+            is_site_document = (
+                len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "site-document"
+            )
+            plugin_root = (
+                _resolve_plugin_root(resolved_root, rel)
+                if resolved_path.is_relative_to(resolved_root)
+                else None
+            )
             errors.extend(
                 check_file_purity(
-                    path,
+                    resolved_path,
                     label=rel.as_posix(),
                     is_contract=is_contract,
+                    is_site_document=is_site_document,
                     plugin_root=plugin_root,
                 )
             )
@@ -295,12 +338,14 @@ def check_purity(
         if not _is_purity_target(rel):
             continue
         is_contract = rel.parts[0] == "packages" and rel.parts[1] == "contract"
+        is_site_document = rel.parts[0] == "packages" and rel.parts[1] == "site-document"
         plugin_root = _resolve_plugin_root(root, rel)
         errors.extend(
             check_file_purity(
                 path,
                 label=rel.as_posix(),
                 is_contract=is_contract,
+                is_site_document=is_site_document,
                 plugin_root=plugin_root,
             )
         )

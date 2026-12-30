@@ -12,6 +12,11 @@ repository.
 
 - `packages/contract/` — `@unpolar/sites-contract` TypeScript contract package,
   monotonic `packages/contract/VERSION`, and `plugin.schema.json`.
+- `packages/site-document/` — `@unpolar/site-document` declarative `format: 1`
+  site-document schema, limits, selector grammar, pure ES2022 validator,
+  pinned Mozilla Public Suffix List, and conformance fixtures (`SITE-02`).
+- `documents/` — `FORMAT.md` guide, validated example site documents, and
+  synthetic fixture pages checked by `make check-documents`.
 - `plugins/` — bundled R1 site plugin packages:
   - `plugins/x/` (`@unpolar/site-x`) — X post text extraction (`x.com`,
     `www.x.com`, `mobile.x.com`, and `twitter.com` aliased to `x.com`).
