@@ -610,14 +610,8 @@ def cmd_record_mobile(repo_root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def _expected_probe_sha_for_commit(
-    repo_root: Path,
-    desc: Any,
-    ref: str | None,
-    tree_sha: str,
-) -> tuple[str | None, str | None]:
-    """Compute live probe_sha256 for any outgoing commit; fail closed if dist/ is missing or stale."""
-    contract_dist = repo_root / "packages/contract/dist/site-document/index.js"
+def _compute_probe_sha_in_dir(target_root: Path, desc: Any) -> tuple[str | None, str | None]:
+    contract_dist = target_root / "packages/contract/dist/site-document/index.js"
     if not contract_dist.is_file():
         return None, (
             f"LIVE-01 ({desc.filter_id}): missing compiled packages/contract/dist/; "
@@ -625,25 +619,18 @@ def _expected_probe_sha_for_commit(
         )
     if desc.kind == "plugin":
         site_name = desc.filter_id.split(":", 1)[1]
-        if not (repo_root / "plugins" / site_name / "dist" / "index.js").is_file():
+        if not (target_root / "plugins" / site_name / "dist" / "index.js").is_file():
             return None, (
                 f"LIVE-01 ({desc.filter_id}): missing compiled plugins/{site_name}/dist/index.js; "
                 "run 'pnpm run build' before verifying live proof"
             )
-    elif not (repo_root / "packages/site-document-engine/dist/index.js").is_file():
+    elif not (target_root / "packages/site-document-engine/dist/index.js").is_file():
         return None, (
             f"LIVE-01 ({desc.filter_id}): missing compiled packages/site-document-engine/dist/index.js; "
             "run 'pnpm run build' before verifying live proof"
         )
-
-    wt_sha = R.compute_filter_tree_sha256(repo_root, desc, ref=None)
-    if wt_sha != tree_sha:
-        return None, (
-            f"LIVE-01 ({desc.filter_id}): outgoing ref tree ({tree_sha[:12]}) differs from built working tree "
-            f"({wt_sha[:12]}); checkout the outgoing commit and run 'pnpm run build' before pushing"
-        )
     meta, err = _build_probe(
-        repo_root,
+        target_root,
         filter_id=desc.filter_id,
         surface=desc.required_surfaces[0],
         nonce="0" * 32,
@@ -651,6 +638,38 @@ def _expected_probe_sha_for_commit(
     if err is not None or meta is None:
         return None, f"LIVE-01 ({desc.filter_id}): could not verify compiled probe_sha256: {err}"
     return str(meta.get("probe_sha256", "")) or None, None
+
+
+def _expected_probe_sha_for_commit(
+    repo_root: Path,
+    desc: Any,
+    ref: str | None,
+    tree_sha: str,
+) -> tuple[str | None, str | None]:
+    """Compute live probe_sha256 for any outgoing commit; builds isolated worktree if ref != working tree."""
+    wt_sha = R.compute_filter_tree_sha256(repo_root, desc, ref=None)
+    if wt_sha == tree_sha:
+        return _compute_probe_sha_in_dir(repo_root, desc)
+    if ref is None:
+        return None, f"LIVE-01 ({desc.filter_id}): working tree hash changed during verification"
+
+    with tempfile.TemporaryDirectory(prefix="unpolar-live-ref-wt-") as tmp:
+        wt_dir = Path(tmp) / "wt"
+        add = R.run_cmd(["git", "worktree", "add", "--detach", str(wt_dir), ref], repo_root, timeout=60)
+        if add.returncode != 0:
+            return None, f"LIVE-01 ({desc.filter_id}): failed to materialize outgoing ref '{ref}': {add.stderr.strip()}"
+        try:
+            if (wt_dir / "package.json").is_file():
+                nm_src = repo_root / "node_modules"
+                nm_dst = wt_dir / "node_modules"
+                if nm_src.is_dir() and not nm_dst.exists():
+                    nm_dst.symlink_to(nm_src)
+                build_err = _ensure_fresh_build(wt_dir, skip_build=False)
+                if build_err is not None:
+                    return None, build_err
+            return _compute_probe_sha_in_dir(wt_dir, desc)
+        finally:
+            R.run_cmd(["git", "worktree", "remove", "--force", str(wt_dir)], repo_root, timeout=30)
 
 
 def _verify_filters(
@@ -711,6 +730,8 @@ def _resolve_target_refs(args: argparse.Namespace) -> tuple[list[tuple[str, str]
         return [(args.head, args.head)], False, None
     raw = sys.stdin.read()
     if not raw.strip():
+        if getattr(args, "allow_empty_ref_updates", False):
+            return [], True, None
         return [], False, (
             "LIVE-01: --stdin-ref-updates received no git ref updates; "
             "run 'make install-hooks' to upgrade your .git/hooks/pre-push wrapper (or omit --stdin-ref-updates for manual HEAD checks)"
@@ -886,6 +907,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--base", default=None)
     pp.add_argument("--head", default="HEAD")
     pp.add_argument("--stdin-ref-updates", action="store_true")
+    pp.add_argument("--allow-empty-ref-updates", action="store_true")
     pp.add_argument("--max-age-days", type=int, default=R.DEFAULT_MAX_PROOF_AGE_DAYS)
     pp.add_argument("--evidence-dir", default=None)
 

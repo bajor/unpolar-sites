@@ -96,6 +96,8 @@ PROBE_SUMMARY_KEYS = frozenset(
 SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 SAFE_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
 ALLOWED_UA_FAMILIES = frozenset({"safari-webkit", "webkit-other", "non-webkit"})
+KNOWN_SIMCTL_NON_BOOTED_STATES = frozenset({"Shutdown", "Shutting Down", "Creating"})
+KNOWN_SIMCTL_ACTIVE_STATES = frozenset({"Booted", "Booting"})
 ALLOWED_MATCH_KINDS = frozenset({"Supported", "Idle", "Unsupported"})
 ALLOWED_DISCOVERY_KINDS = frozenset({"Items", "Degraded"})
 ALLOWED_DEGRADED_REASON_KEYS = frozenset(
@@ -439,8 +441,10 @@ def parse_simctl_booted_payload(payload: Any) -> tuple[list[str], str | None]:
             state = dev.get("state")
             if not isinstance(state, str) or not state.strip():
                 return [], "xcrun simctl JSON contains device record with missing state"
-            if state == "Booted":
+            if state in KNOWN_SIMCTL_ACTIVE_STATES:
                 booted.append(str(dev.get("name", "Simulator")))
+            elif state not in KNOWN_SIMCTL_NON_BOOTED_STATES:
+                return [], f"xcrun simctl JSON contains unrecognized simulator state '{state}'"
     return sorted(booted), None
 
 

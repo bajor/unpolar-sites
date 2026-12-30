@@ -356,16 +356,25 @@ function __detectChromeLeaks(item, text, filterId) {
           }
         }
       }
+      const normExtracted = text.replace(/\\s+/g, " ").trim();
       for (const authorNode of authorNodes) {
-        const label = (authorNode.textContent || "").trim();
-        if (label.length < 3) continue;
-        const overlapsSelected = selectedNodes.some(
-          (selNode) => selNode === authorNode || selNode.contains(authorNode) || authorNode.contains(selNode)
-        );
-        if (overlapsSelected && text.includes(label)) {
-          signals.push("author_metadata_leak");
-          break;
+        let leaked = false;
+        for (const selNode of selectedNodes) {
+          let contribNode = null;
+          if (selNode === authorNode || selNode.contains(authorNode)) {
+            contribNode = authorNode;
+          } else if (authorNode.contains(selNode)) {
+            contribNode = selNode;
+          }
+          if (!contribNode) continue;
+          const contribText = (contribNode.textContent || "").replace(/\\s+/g, " ").trim();
+          if (contribText.length >= 3 && normExtracted.includes(contribText)) {
+            signals.push("author_metadata_leak");
+            leaked = true;
+            break;
+          }
         }
+        if (leaked) break;
       }
     } else {
       for (const node of authorNodes) {
