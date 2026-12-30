@@ -25,7 +25,8 @@ const RESERVED_IDLE_PREFIXES = new Set([
 ]);
 
 const PERMALINK_PATH_RE = /^\/(?:([a-z0-9._-]+)\/)?(p|reel)\/([a-z0-9_-]+)(?:\/comments)?$/;
-const COMMENT_HREF_RE = /\/c\/(\d+)(?:\/|$)/;
+const COMMENT_ROUTE_RE = /^\/(?:([a-z0-9._-]+)\/)?(?:p|reel)\/[a-z0-9_-]+\/c\/(\d+)(?:\/|$)/i;
+const POST_SHORTCODE_RE = /^\/(?:([a-z0-9._-]+)\/)?(?:p|reel)\/([a-z0-9_-]+)(?:\/|$)/i;
 const ELLIPSIS_ONLY_RE = /^[\s.\u2026\u00A0]*$/;
 
 const EXCLUDED_CAPTION_ANCESTOR_SELECTOR = [
@@ -118,19 +119,55 @@ export function matchesInstagramPage(url: URL, document: Document): PageMatchRes
   return { kind: "Idle" };
 }
 
-export function extractCommentIdFromHref(href: string): string | null {
-  const path = normalizeHrefPath(href);
-  return COMMENT_HREF_RE.exec(path)?.[1] ?? null;
+function parseInstagramUrl(href: string): URL | null {
+  const trimmed = href.trim();
+  if (trimmed.length === 0) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, "https://www.instagram.com");
+  } catch {
+    return null;
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    !INSTAGRAM_SUPPORTED_HOSTS.has(parsed.hostname.toLowerCase())
+  ) {
+    return null;
+  }
+  return parsed;
 }
 
-function findNonCommentTime(root: Element): Element | null {
+export function extractCommentIdFromHref(href: string): string | null {
+  const parsed = parseInstagramUrl(href);
+  if (parsed === null) return null;
+  const match = COMMENT_ROUTE_RE.exec(parsed.pathname);
+  const leading = match?.[1]?.toLowerCase();
+  if (match?.[2] === undefined || (leading !== undefined && RESERVED_IDLE_PREFIXES.has(leading))) {
+    return null;
+  }
+  return match[2];
+}
+
+function extractPostShortcodeFromHref(href: string): string | null {
+  const parsed = parseInstagramUrl(href);
+  if (parsed === null || extractCommentIdFromHref(href) !== null) return null;
+  const match = POST_SHORTCODE_RE.exec(parsed.pathname);
+  const leading = match?.[1]?.toLowerCase();
+  if (match?.[2] === undefined || (leading !== undefined && RESERVED_IDLE_PREFIXES.has(leading))) {
+    return null;
+  }
+  return match[2];
+}
+
+function findNonCommentTimes(root: Element): readonly Element[] {
+  const results: Element[] = [];
   for (const timeEl of root.querySelectorAll("time")) {
     const link = timeEl.closest("a[href]");
     if (link === null || extractCommentIdFromHref(link.getAttribute("href") ?? "") === null) {
-      return timeEl;
+      results.push(timeEl);
     }
   }
-  return null;
+  return results;
 }
 
 export function isLivePermalinkContainer(item: Element): boolean {
@@ -138,7 +175,7 @@ export function isLivePermalinkContainer(item: Element): boolean {
   return (
     findEngagementSection(item) !== null &&
     hasPostMedia(item) &&
-    (findNonCommentTime(item) !== null || item.querySelector("h1") !== null)
+    (findNonCommentTimes(item).length > 0 || item.querySelector("h1") !== null)
   );
 }
 
@@ -151,14 +188,44 @@ export function readDocumentPathname(document: Document): string {
   }
 }
 
-function findLivePermalinkContainer(main: ParentNode, document: Document): Element | null {
+function containerHasShortcode(container: Element, targetShortcode: string): boolean {
+  for (const link of container.querySelectorAll("a[href]")) {
+    const code = extractPostShortcodeFromHref(link.getAttribute("href") ?? "");
+    if (code === targetShortcode) return true;
+  }
+  return false;
+}
+
+function containerHasForeignShortcode(container: Element, targetShortcode: string): boolean {
+  for (const link of container.querySelectorAll("a[href]")) {
+    const code = extractPostShortcodeFromHref(link.getAttribute("href") ?? "");
+    if (code !== null && code !== targetShortcode) return true;
+  }
+  return false;
+}
+
+export function findLivePermalinkContainer(main: ParentNode, document: Document): Element | null {
   const pathname = readDocumentPathname(document);
   if (!isPermalinkPathname(pathname)) return null;
+  const focalShortcode = POST_SHORTCODE_RE.exec(pathname)?.[2] ?? null;
   if (!("children" in main)) return null;
-  for (const child of Array.from(main.children)) {
-    if (isLivePermalinkContainer(child)) return child;
+  const candidates = Array.from(main.children).filter(
+    (child) => !isHiddenElement(child) && isLivePermalinkContainer(child),
+  );
+  if (focalShortcode !== null) {
+    const exact = candidates.find((child) => containerHasShortcode(child, focalShortcode));
+    if (exact !== undefined) return exact;
+    const nonForeign = candidates.find(
+      (child) => !containerHasForeignShortcode(child, focalShortcode),
+    );
+    return nonForeign ?? null;
   }
-  return null;
+  return candidates[0] ?? null;
+}
+
+export function isFocalLivePermalinkContainer(item: Element, document: Document): boolean {
+  const main = document.querySelector('main, [role="main"]');
+  return main !== null && findLivePermalinkContainer(main, document) === item;
 }
 
 export function extractInstagramCommentId(item: Element): string | null {
@@ -206,24 +273,36 @@ function discoverInstagramComments(scope: ParentNode): readonly Element[] {
   const seenIds = new Set<string>();
   const containers: Element[] = [];
   for (const link of scope.querySelectorAll('a[href*="/c/"]')) {
+    if (isHiddenElement(link)) continue;
     const id = extractCommentIdFromHref(link.getAttribute("href") ?? "");
     if (id === null || seenIds.has(id)) continue;
-    seenIds.add(id);
     const container = resolveCommentContainerFromLink(link, scope);
-    if (container !== null && !containers.includes(container)) {
-      containers.push(container);
+    if (container !== null && !isHiddenElement(container)) {
+      seenIds.add(id);
+      if (!containers.includes(container)) containers.push(container);
     }
   }
   return keepOutermost(containers);
 }
 
-function isHiddenElement(element: Element): boolean {
-  if (element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true") {
-    return true;
-  }
-  if (element.closest('[hidden], [aria-hidden="true"]') !== null) return true;
+function hasHiddenStyle(element: Element): boolean {
   const style = (element.getAttribute("style") ?? "").toLowerCase();
   return /display\s*:\s*none|visibility\s*:\s*hidden/.test(style);
+}
+
+function isHiddenElement(element: Element): boolean {
+  let current: Element | null = element;
+  while (current !== null) {
+    if (
+      current.hasAttribute("hidden") ||
+      current.getAttribute("aria-hidden") === "true" ||
+      hasHiddenStyle(current)
+    ) {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
 }
 
 function findActivePostDialog(document: Document): Element | null {
@@ -244,7 +323,7 @@ export function discoverInstagramItems(
     const activeDialog = findActivePostDialog(document);
     if (activeDialog !== null) {
       const dialogArticles = Array.from(activeDialog.querySelectorAll("article")).filter(
-        (el) => el.parentElement?.closest("article") == null,
+        (el) => !isHiddenElement(el) && el.parentElement?.closest("article") == null,
       );
       const dialogComments = discoverInstagramComments(activeDialog);
       const items = [...dialogArticles, ...dialogComments];
@@ -260,7 +339,10 @@ export function discoverInstagramItems(
   }
 
   const articles = Array.from(searchRoot.querySelectorAll("article")).filter(
-    (el) => el.closest("aside, nav") === null && el.parentElement?.closest("article") == null,
+    (el) =>
+      !isHiddenElement(el) &&
+      el.closest("aside, nav") === null &&
+      el.parentElement?.closest("article") == null,
   );
   const posts: Element[] = [];
   if (root === document) {
@@ -394,9 +476,7 @@ interface ResolvedInstagramStructure {
   readonly headerAuthorHrefs: ReadonlySet<string>;
 }
 
-function resolveLivePermalinkCaption(item: Element): Element | null {
-  const timeEl = findNonCommentTime(item);
-  if (timeEl === null) return null;
+function resolveCaptionFromTime(timeEl: Element, item: Element): Element | null {
   const anchor = timeEl.closest("a") ?? timeEl;
   let current = anchor.parentElement;
   for (let depth = 0; depth < 6 && current !== null && current !== item; depth += 1) {
@@ -409,6 +489,14 @@ function resolveLivePermalinkCaption(item: Element): Element | null {
     );
     if (candidates.length === 1) return candidates[0] ?? null;
     current = scopeEl.parentElement;
+  }
+  return null;
+}
+
+function resolveLivePermalinkCaption(item: Element): Element | null {
+  for (const timeEl of findNonCommentTimes(item)) {
+    const resolved = resolveCaptionFromTime(timeEl, item);
+    if (resolved !== null) return resolved;
   }
   return null;
 }
@@ -428,9 +516,10 @@ function resolveCaptionCandidate(
 
   const footerBlock = findInstagramFooterBlock(item);
   const scope = footerBlock ?? item;
+  const commentRows = discoverInstagramComments(scope);
   const structural = keepOutermost(
     Array.from(scope.querySelectorAll('[dir="auto"]')).filter(
-      (el) => !isInsideExcludedContainer(el, scope),
+      (el) => !isInsideExcludedContainer(el, scope) && !commentRows.some((row) => row.contains(el)),
     ),
   );
   if (structural.length > 1) return { kind: "Degraded", reason: "ambiguousStructure" };

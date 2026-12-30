@@ -12,8 +12,8 @@ import {
   extractInstagramText,
   findInstagramHeaderBlock,
   inspectInstagramStructure,
+  isFocalLivePermalinkContainer,
   isInstagramCommentContainer,
-  isLivePermalinkContainer,
   readDocumentPathname,
 } from "./extraction.js";
 
@@ -95,7 +95,7 @@ function extractPermalink(item: Element, document: Document): PermalinkRef | nul
     const parsed = parsePermalinkHref(link.getAttribute("href") ?? "");
     if (parsed !== null) return parsed;
   }
-  if (!isLivePermalinkContainer(item)) return null;
+  if (!isFocalLivePermalinkContainer(item, document)) return null;
   const docPath = readDocumentPathname(document);
   return docPath.length > 0 ? parsePermalinkHref(docPath) : null;
 }

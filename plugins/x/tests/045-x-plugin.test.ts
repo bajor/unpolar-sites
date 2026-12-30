@@ -446,7 +446,7 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
     expect(original.snapshot.itemId).not.toBe(repost.snapshot.itemId);
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B1 B2 B4 discovers and extracts live XDS DOM across EN/PL feeds, quotes, standalone status, media-only, and malformed posts", () => {
+  it("@task-045 @REQ-SITE-CHOICE B1 discovers live XDS feed and standalone status articles without complementary decoys", () => {
     const plugin = createXPlugin();
     const enDoc = loadFixtureDocument("xds-en-feed.html");
     const discovered = plugin.discoverItems(enDoc, enDoc);
@@ -461,32 +461,75 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
       "xds-ad-ephemeral",
       "xds-thread-focal",
     ]);
+  });
 
-    expect(
-      plugin.extractText(requireElement(enDoc, "#xds-standard"), EXTRACTION_BOUNDS),
-    ).toMatchObject({ kind: "Extracted", text: "First XDS synthetic post with #local" });
-    expect(
-      plugin.extractText(requireElement(enDoc, "#xds-quote"), EXTRACTION_BOUNDS),
-    ).toMatchObject({
-      kind: "Extracted",
-      text: "Outer XDS commentary\n---\nQuoted XDS inner post body",
-    });
-    expect(
-      plugin.extractText(requireElement(enDoc, "#xds-show-more"), EXTRACTION_BOUNDS),
-    ).toMatchObject({ kind: "Extracted", text: "Truncated XDS preview body" });
-    expect(plugin.extractText(requireElement(enDoc, "#xds-media-only"), EXTRACTION_BOUNDS)).toEqual(
-      { kind: "EmptyText" },
-    );
+  it.each([
+    [
+      "xds-en-feed.html",
+      "#xds-standard",
+      { kind: "Extracted", text: "First XDS synthetic post with #local" },
+    ],
+    [
+      "xds-en-feed.html",
+      "#xds-quote",
+      { kind: "Extracted", text: "Outer XDS commentary\n---\nQuoted XDS inner post body" },
+    ],
+    [
+      "xds-en-feed.html",
+      "#xds-show-more",
+      { kind: "Extracted", text: "Truncated XDS preview body" },
+    ],
+    ["xds-en-feed.html", "#xds-media-only", { kind: "EmptyText" }],
+    [
+      "xds-en-feed.html",
+      "#xds-thread-focal",
+      { kind: "Extracted", text: "Standalone focal post on status view" },
+    ],
+    [
+      "xds-pl-feed.html",
+      "#xds-pl-repost",
+      { kind: "Extracted", text: "Zażółć gęślą jaźń — nowy widok XDS" },
+    ],
+    [
+      "xds-pl-feed.html",
+      "#xds-pl-quote",
+      {
+        kind: "Extracted",
+        text: "Komentarz główny XDS po polsku\n---\nCytowany wpis XDS w środku",
+      },
+    ],
+  ] as const)(
+    "@task-045 @REQ-SITE-CHOICE B2 B4 extracts live XDS %s %s cleanly",
+    (fixture, selector, expected) => {
+      const plugin = createXPlugin();
+      const doc = loadFixtureDocument(fixture);
+      expect(plugin.extractText(requireElement(doc, selector), EXTRACTION_BOUNDS)).toMatchObject(
+        expected,
+      );
+    },
+  );
 
-    // Author links carrying dir="auto" and lang directly on the <a> must never leak as post text.
+  it("@task-045 @REQ-SITE-CHOICE B2 excludes XDS author link and avatar metadata carrying dir=auto lang", () => {
+    const plugin = createXPlugin();
+    const enDoc = loadFixtureDocument("xds-en-feed.html");
     const mediaAuthor = requireElement(enDoc, '#xds-media-only a[href="/photo_xds"]');
     mediaAuthor.setAttribute("dir", "auto");
     mediaAuthor.setAttribute("lang", "en");
+    const avatarWrap = requireElement(enDoc, '#xds-media-only [data-post-avatar="true"]');
+    const avatarLabel = enDoc.createElement("div");
+    avatarLabel.setAttribute("dir", "auto");
+    avatarLabel.setAttribute("lang", "en");
+    avatarLabel.textContent = "Avatar Author Label";
+    avatarWrap.appendChild(avatarLabel);
+
     expect(plugin.extractText(requireElement(enDoc, "#xds-media-only"), EXTRACTION_BOUNDS)).toEqual(
       { kind: "EmptyText" },
     );
+  });
 
-    // Mixed XDS outer post embedding a legacy article[data-testid="tweet"] quote still extracts both.
+  it("@task-045 @REQ-SITE-CHOICE B2 extracts mixed XDS post embedding a legacy data-testid quote article", () => {
+    const plugin = createXPlugin();
+    const enDoc = loadFixtureDocument("xds-en-feed.html");
     const quoteInner = requireElement(
       enDoc,
       '#xds-quote [data-slot="embedded-tweet-frame"] article',
@@ -497,86 +540,92 @@ describe("045 X SitePlugin text extraction, identity, and anchors", () => {
       '#xds-quote [data-slot="embedded-tweet-frame"] [lang]',
     );
     quoteTextEl.setAttribute("data-testid", "tweetText");
+
     expect(
       plugin.extractText(requireElement(enDoc, "#xds-quote"), EXTRACTION_BOUNDS),
     ).toMatchObject({
       kind: "Extracted",
       text: "Outer XDS commentary\n---\nQuoted XDS inner post body",
     });
-
-    expect(
-      plugin.extractText(requireElement(enDoc, "#xds-thread-focal"), EXTRACTION_BOUNDS),
-    ).toMatchObject({ kind: "Extracted", text: "Standalone focal post on status view" });
-
-    const plDoc = loadFixtureDocument("xds-pl-feed.html");
-    expect(
-      plugin.extractText(requireElement(plDoc, "#xds-pl-repost"), EXTRACTION_BOUNDS),
-    ).toMatchObject({ kind: "Extracted", text: "Zażółć gęślą jaźń — nowy widok XDS" });
-    expect(
-      plugin.extractText(requireElement(plDoc, "#xds-pl-quote"), EXTRACTION_BOUNDS),
-    ).toMatchObject({
-      kind: "Extracted",
-      text: "Komentarz główny XDS po polsku\n---\nCytowany wpis XDS w środku",
-    });
-
-    const malformedDoc = loadFixtureDocument("xds-malformed.html");
-    expect(
-      plugin.extractText(requireElement(malformedDoc, "#xds-missing-body"), EXTRACTION_BOUNDS),
-    ).toEqual({ kind: "Degraded", reason: "unsupportedMarkup" });
-    expect(
-      plugin.extractText(requireElement(malformedDoc, "#xds-ambiguous-body"), EXTRACTION_BOUNDS),
-    ).toEqual({ kind: "Degraded", reason: "ambiguousStructure" });
-    expect(
-      plugin.extractText(requireElement(malformedDoc, "#xds-plain-article"), EXTRACTION_BOUNDS),
-    ).toEqual({ kind: "Degraded", reason: "unsupportedMarkup" });
   });
 
-  it("@task-045 @REQ-SITE-CHOICE B5 tracks XDS ephemeral promoted cards across media swaps and ignores off-host status URLs", () => {
+  it.each([
+    ["#xds-missing-body", { kind: "Degraded", reason: "unsupportedMarkup" }],
+    ["#xds-ambiguous-body", { kind: "Degraded", reason: "ambiguousStructure" }],
+    ["#xds-plain-article", { kind: "Degraded", reason: "unsupportedMarkup" }],
+  ] as const)(
+    "@task-045 @REQ-SITE-CHOICE B4 reports Degraded for malformed XDS %s",
+    (selector, expected) => {
+      const plugin = createXPlugin();
+      const malformedDoc = loadFixtureDocument("xds-malformed.html");
+      expect(plugin.extractText(requireElement(malformedDoc, selector), EXTRACTION_BOUNDS)).toEqual(
+        expected,
+      );
+    },
+  );
+
+  it("@task-045 @REQ-SITE-CHOICE B5 tracks XDS ephemeral ad recycling while ignoring avatar and inline emoji swaps", () => {
     const plugin = createXPlugin();
     const enDoc = loadFixtureDocument("xds-en-feed.html");
     const ad = requireElement(enDoc, "#xds-ad-ephemeral");
+    const bodySpan = requireElement(enDoc, '#xds-ad-ephemeral [dir="auto"][lang] span');
     // Live XDS <article role="none"> elements carry no DOM id attribute.
     ad.removeAttribute("id");
+    const emoji = enDoc.createElement("img");
+    emoji.setAttribute("src", "https://media.example.invalid/emoji-1.svg");
+    emoji.setAttribute("alt", "🔥");
+    bodySpan.appendChild(emoji);
 
     const first = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
     expect(first.kind).toBe("Snapshot");
     if (first.kind !== "Snapshot") return;
     expect(first.snapshot.ephemeral).toBe(true);
 
-    // Changing only the avatar image must not trigger a media swap reset; changing the creative must.
-    const avatarImg = ad.querySelector('[data-post-avatar="true"] img');
-    expect(avatarImg).not.toBeNull();
-    avatarImg?.setAttribute("src", "https://media.example.invalid/ad-avatar-refreshed.jpg");
-    const afterAvatarChange = plugin.identifyItem(ad, enDoc);
-    expect(afterAvatarChange).toEqual({
-      kind: "Identity",
-      identity: {
-        itemId: first.snapshot.itemId,
-        contentRevision: first.snapshot.contentRevision,
-        ephemeral: true,
-      },
-    });
+    // Changing avatar or inline body emoji must keep the same itemId; changing the creative must reset it.
+    ad.querySelector('[data-post-avatar="true"] img')?.setAttribute(
+      "src",
+      "https://media.example.invalid/ad-avatar-refreshed.jpg",
+    );
+    emoji.setAttribute("src", "https://media.example.invalid/emoji-2.svg");
+    emoji.setAttribute("alt", "🚀");
+    const afterEmojiEdit = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
+    expect(afterEmojiEdit.kind).toBe("Snapshot");
+    if (afterEmojiEdit.kind !== "Snapshot") return;
+    expect(afterEmojiEdit.snapshot.itemId).toBe(first.snapshot.itemId);
+    expect(afterEmojiEdit.snapshot.contentRevision).not.toBe(first.snapshot.contentRevision);
 
-    const creativeImg = ad.querySelector("img.ad-creative");
-    expect(creativeImg).not.toBeNull();
-    creativeImg?.setAttribute("src", "https://media.example.invalid/ad-creative-b.jpg");
+    ad.querySelector("img.ad-creative")?.setAttribute(
+      "src",
+      "https://media.example.invalid/ad-creative-b.jpg",
+    );
     const afterCreativeSwap = plugin.snapshotItem(ad, enDoc, EXTRACTION_BOUNDS);
     expect(afterCreativeSwap.kind).toBe("Snapshot");
     if (afterCreativeSwap.kind !== "Snapshot") return;
     expect(afterCreativeSwap.snapshot.itemId).not.toBe(first.snapshot.itemId);
     expect(afterCreativeSwap.snapshot.contentRevision).toBe("r1");
+  });
 
-    // External non-X status URLs must never outrank a supported X status photo permalink.
-    const mediaPost = requireElement(enDoc, "#xds-media-only");
-    const mediaStatusLink = requireElement(enDoc, '#xds-media-only a[href*="/status/"]');
-    mediaStatusLink.setAttribute("href", "/photo_xds/status/7004/photo/1");
+  it("@task-045 @REQ-SITE-CHOICE B5 ignores off-host and inline body status URLs when identifying an XDS post", () => {
+    const plugin = createXPlugin();
+    const enDoc = loadFixtureDocument("xds-en-feed.html");
+    const post = requireElement(enDoc, "#xds-standard");
+    const outerLink = requireElement(enDoc, '#xds-standard a[href*="/status/"]');
+    outerLink.setAttribute("href", "/synth_one/status/7001/photo/1");
+
     const extLink = enDoc.createElement("a");
-    extLink.setAttribute("href", "https://example.invalid/other/status/9999");
-    mediaPost.appendChild(extLink);
-    const mediaId = plugin.identifyItem(mediaPost, enDoc);
-    expect(mediaId.kind).toBe("Identity");
-    if (mediaId.kind === "Identity") {
-      expect(mediaId.identity.itemId).toContain(":status:7004:");
+    extLink.setAttribute("href", "https://example.invalid/other/status/8888");
+    post.appendChild(extLink);
+
+    const bodyEl = requireElement(enDoc, '#xds-standard [dir="auto"][lang]');
+    const inlineStatusLink = enDoc.createElement("a");
+    inlineStatusLink.setAttribute("href", "https://x.com/other/status/9999");
+    inlineStatusLink.textContent = "referenced post";
+    bodyEl.appendChild(inlineStatusLink);
+
+    const id = plugin.identifyItem(post, enDoc);
+    expect(id.kind).toBe("Identity");
+    if (id.kind === "Identity") {
+      expect(id.identity.itemId).toContain(":status:7001:");
     }
   });
 
