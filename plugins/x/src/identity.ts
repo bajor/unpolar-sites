@@ -66,9 +66,13 @@ function parseSupportedXStatusLink(link: Element): ParsedStatusLink | null {
   };
 }
 
-function extractOuterStatusId(item: Element, quoteContainer: Element | null): string | null {
+function extractOuterStatusId(
+  item: Element,
+  quoteContainer: Element | null,
+  outerText: Element | null,
+): string | null {
   const parsedLinks = Array.from(item.querySelectorAll('a[href*="/status/"]'))
-    .filter((link) => !isNestedInside(link, quoteContainer))
+    .filter((link) => !isNestedInside(link, quoteContainer) && !isNestedInside(link, outerText))
     .map((link) => parseSupportedXStatusLink(link))
     .filter((entry): entry is ParsedStatusLink => entry !== null);
   const preferred =
@@ -93,6 +97,7 @@ function collectMediaToken(media: Element): string {
 function inspectEphemeralCardKey(
   item: Element,
   quoteContainer: Element | null,
+  outerText: Element | null,
 ): { readonly cardId: string; readonly mediaUrl: string } {
   const idParts: string[] = [];
   const adId = item.getAttribute("data-ad-id") ?? item.getAttribute("id") ?? "";
@@ -101,7 +106,7 @@ function inspectEphemeralCardKey(
   const mediaUrls: string[] = [];
   const mediaNodes = item.querySelectorAll("img, video");
   for (const media of mediaNodes) {
-    if (isNestedInside(media, quoteContainer)) continue;
+    if (isNestedInside(media, quoteContainer) || isNestedInside(media, outerText)) continue;
     if (
       media.closest(
         '[data-testid="tweetText"], [data-testid="Tweet-User-Avatar"], [data-post-avatar]',
@@ -232,9 +237,10 @@ export class XIdentityTracker {
     session: SessionState,
     item: Element,
     quoteContainer: Element | null,
+    outerText: Element | null,
     textPayload: string,
   ): EphemeralBinding {
-    const key = inspectEphemeralCardKey(item, quoteContainer);
+    const key = inspectEphemeralCardKey(item, quoteContainer, outerText);
     const existing = session.bindings.get(item);
     if (existing?.kind === "Ephemeral") {
       const sameCardId = existing.state.cardId === key.cardId;
@@ -284,7 +290,7 @@ export class XIdentityTracker {
 
     const session = this.getSession(document);
     const textPayload = canonicalExtraction.kind === "Extracted" ? canonicalExtraction.text : "";
-    const statusId = extractOuterStatusId(item, structure.quoteContainer);
+    const statusId = extractOuterStatusId(item, structure.quoteContainer, structure.outerText);
     if (statusId !== null) {
       const slot = this.bindCanonical(session, item, statusId, textPayload);
       return {
@@ -295,7 +301,13 @@ export class XIdentityTracker {
         canonicalExtraction,
       };
     }
-    const state = this.bindEphemeral(session, item, structure.quoteContainer, textPayload);
+    const state = this.bindEphemeral(
+      session,
+      item,
+      structure.quoteContainer,
+      structure.outerText,
+      textPayload,
+    );
     return {
       kind: "Tracked",
       itemId: state.itemId,

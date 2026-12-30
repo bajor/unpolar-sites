@@ -42,7 +42,7 @@ const SIDEBAR_EXCLUDED_SELECTOR = '[data-testid="sidebarColumn"], aside, [role="
 const EMBEDDED_QUOTE_SELECTOR = '[data-slot="embedded-tweet-frame"], [data-testid="quoteTweet"]';
 const XDS_POST_MARKER_SELECTOR = "[data-post-avatar], [data-engagement-action]";
 const XDS_EXCLUDED_TEXT_ANCESTOR_SELECTOR =
-  'button, [role="button"], a, [role="group"], nav, header, footer';
+  'button, [role="button"], a, [role="group"], nav, header, footer, [data-post-avatar]';
 
 const MEDIA_SELECTORS = [
   '[data-testid="tweetPhoto"]',
