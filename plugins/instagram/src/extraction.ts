@@ -118,17 +118,22 @@ export function matchesInstagramPage(url: URL, document: Document): PageMatchRes
   return { kind: "Idle" };
 }
 
+export function extractCommentIdFromHref(href: string): string | null {
+  const path = normalizeHrefPath(href);
+  return COMMENT_HREF_RE.exec(path)?.[1] ?? null;
+}
+
 function findNonCommentTime(root: Element): Element | null {
   for (const timeEl of root.querySelectorAll("time")) {
     const link = timeEl.closest("a[href]");
-    if (link === null || !COMMENT_HREF_RE.test(link.getAttribute("href") ?? "")) {
+    if (link === null || extractCommentIdFromHref(link.getAttribute("href") ?? "") === null) {
       return timeEl;
     }
   }
   return null;
 }
 
-function isLivePermalinkContainer(item: Element): boolean {
+export function isLivePermalinkContainer(item: Element): boolean {
   if (item.matches("article") || item.querySelector("article") !== null) return false;
   return (
     findEngagementSection(item) !== null &&
@@ -159,9 +164,8 @@ function findLivePermalinkContainer(main: ParentNode, document: Document): Eleme
 export function extractInstagramCommentId(item: Element): string | null {
   let found: string | null = null;
   for (const link of item.querySelectorAll('a[href*="/c/"]')) {
-    const match = COMMENT_HREF_RE.exec(link.getAttribute("href") ?? "");
-    const id = match?.[1];
-    if (id === undefined) continue;
+    const id = extractCommentIdFromHref(link.getAttribute("href") ?? "");
+    if (id === null) continue;
     if (found !== null && found !== id) return null;
     found = id;
   }
@@ -202,8 +206,8 @@ function discoverInstagramComments(scope: ParentNode): readonly Element[] {
   const seenIds = new Set<string>();
   const containers: Element[] = [];
   for (const link of scope.querySelectorAll('a[href*="/c/"]')) {
-    const id = COMMENT_HREF_RE.exec(link.getAttribute("href") ?? "")?.[1];
-    if (id === undefined || seenIds.has(id)) continue;
+    const id = extractCommentIdFromHref(link.getAttribute("href") ?? "");
+    if (id === null || seenIds.has(id)) continue;
     seenIds.add(id);
     const container = resolveCommentContainerFromLink(link, scope);
     if (container !== null && !containers.includes(container)) {
@@ -213,11 +217,20 @@ function discoverInstagramComments(scope: ParentNode): readonly Element[] {
   return keepOutermost(containers);
 }
 
+function isHiddenElement(element: Element): boolean {
+  if (element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true") {
+    return true;
+  }
+  if (element.closest('[hidden], [aria-hidden="true"]') !== null) return true;
+  const style = (element.getAttribute("style") ?? "").toLowerCase();
+  return /display\s*:\s*none|visibility\s*:\s*hidden/.test(style);
+}
+
 function findActivePostDialog(document: Document): Element | null {
   const dialogs = Array.from(document.querySelectorAll('[role="dialog"]'));
   for (let i = dialogs.length - 1; i >= 0; i -= 1) {
     const dialog = dialogs[i];
-    if (dialog === undefined) continue;
+    if (dialog === undefined || isHiddenElement(dialog)) continue;
     if (dialog.querySelector('article, a[href*="/c/"]') !== null) return dialog;
   }
   return null;
@@ -249,11 +262,12 @@ export function discoverInstagramItems(
   const articles = Array.from(searchRoot.querySelectorAll("article")).filter(
     (el) => el.closest("aside, nav") === null && el.parentElement?.closest("article") == null,
   );
-  const posts: Element[] = [...articles];
-  if (posts.length === 0 && root === document) {
+  const posts: Element[] = [];
+  if (root === document) {
     const permalinkContainer = findLivePermalinkContainer(searchRoot, document);
     if (permalinkContainer !== null) posts.push(permalinkContainer);
   }
+  posts.push(...articles);
   const comments = discoverInstagramComments(searchRoot);
   const items = [...posts, ...comments];
   return items.length === 0
@@ -382,8 +396,9 @@ interface ResolvedInstagramStructure {
 
 function resolveLivePermalinkCaption(item: Element): Element | null {
   const timeEl = findNonCommentTime(item);
-  if (timeEl === null || timeEl.closest("a") !== null) return null;
-  let current = timeEl.parentElement;
+  if (timeEl === null) return null;
+  const anchor = timeEl.closest("a") ?? timeEl;
+  let current = anchor.parentElement;
   for (let depth = 0; depth < 6 && current !== null && current !== item; depth += 1) {
     if (current.querySelector('a[href*="/c/"], section') !== null) break;
     const scopeEl = current;

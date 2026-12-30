@@ -196,7 +196,7 @@ function queryOuterNodes(
 }
 
 function isInsideXdsExcludedAncestor(element: Element, stopAt: Element): boolean {
-  let current = element.parentElement;
+  let current: Element | null = element;
   while (current !== null && current !== stopAt) {
     if (current.matches(XDS_EXCLUDED_TEXT_ANCESTOR_SELECTOR)) return true;
     current = current.parentElement;
@@ -212,6 +212,15 @@ function queryXdsTextNodes(scope: Element, excludeAncestor: Element | null): rea
       !isInsideXdsExcludedAncestor(el, scope),
   );
   return keepOutermost(matched);
+}
+
+function queryXdsQuoteTextNodes(quoteContainer: Element): readonly Element[] {
+  const innerArticle = quoteContainer.querySelector("article");
+  const scope = innerArticle ?? quoteContainer;
+  if (isLegacyXTweetContainer(scope)) {
+    return Array.from(scope.querySelectorAll('[data-testid="tweetText"]'));
+  }
+  return queryXdsTextNodes(scope, null);
 }
 
 function hasXdsMedia(item: Element, quoteContainer: Element | null): boolean {
@@ -252,7 +261,7 @@ function inspectXdsStructure(
   quoteContainer: Element | null,
 ): ResolvedXStructure | DegradedExtraction {
   const outerTexts = queryXdsTextNodes(item, quoteContainer);
-  const quoteTexts = quoteContainer === null ? [] : queryXdsTextNodes(quoteContainer, null);
+  const quoteTexts = quoteContainer === null ? [] : queryXdsQuoteTextNodes(quoteContainer);
   if (outerTexts.length > 1 || quoteTexts.length > 1) {
     return { kind: "Degraded", reason: "ambiguousStructure" };
   }

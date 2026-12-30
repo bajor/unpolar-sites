@@ -7,9 +7,10 @@ import {
   type TextExtractionResult,
 } from "@unpolar/sites-contract";
 import { extractXText, inspectXStructure, isNestedInside } from "./extraction.js";
+import { X_SUPPORTED_HOSTS } from "./manifest.js";
 
-const STATUS_HREF_RE = /\/status\/(\d+)/;
-const EXACT_STATUS_HREF_RE = /\/status\/\d+\/?$/;
+const X_STATUS_PATH_RE = /^\/(?:i\/web|[^/]+)\/status\/(\d+)(?:\/|$)/i;
+const EXACT_STATUS_PATH_RE = /^\/(?:i\/web|[^/]+)\/status\/\d+\/?$/i;
 
 interface CanonicalSlot {
   readonly itemId: string;
@@ -38,19 +39,43 @@ interface SessionState {
   ephemeralSeq: number;
 }
 
-function extractOuterStatusId(item: Element, quoteContainer: Element | null): string | null {
-  const links = Array.from(item.querySelectorAll('a[href*="/status/"]')).filter(
-    (link) => !isNestedInside(link, quoteContainer),
-  );
-  const preferred =
-    links.find((link) => link.querySelector("time") !== null) ??
-    links.find((link) => EXACT_STATUS_HREF_RE.test(link.getAttribute("href") ?? ""));
-  const candidates = preferred !== undefined ? [preferred, ...links] : links;
-  for (const link of candidates) {
-    const match = STATUS_HREF_RE.exec(link.getAttribute("href") ?? "");
-    if (match?.[1] !== undefined) return match[1];
+interface ParsedStatusLink {
+  readonly statusId: string;
+  readonly isExact: boolean;
+  readonly hasTime: boolean;
+}
+
+function parseSupportedXStatusLink(link: Element): ParsedStatusLink | null {
+  const raw = (link.getAttribute("href") ?? "").trim();
+  if (raw.length === 0) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, "https://x.com");
+  } catch {
+    return null;
   }
-  return null;
+  if (parsed.protocol !== "https:" || !X_SUPPORTED_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return null;
+  }
+  const match = X_STATUS_PATH_RE.exec(parsed.pathname);
+  if (match?.[1] === undefined) return null;
+  return {
+    statusId: match[1],
+    isExact: EXACT_STATUS_PATH_RE.test(parsed.pathname),
+    hasTime: link.querySelector("time") !== null,
+  };
+}
+
+function extractOuterStatusId(item: Element, quoteContainer: Element | null): string | null {
+  const parsedLinks = Array.from(item.querySelectorAll('a[href*="/status/"]'))
+    .filter((link) => !isNestedInside(link, quoteContainer))
+    .map((link) => parseSupportedXStatusLink(link))
+    .filter((entry): entry is ParsedStatusLink => entry !== null);
+  const preferred =
+    parsedLinks.find((entry) => entry.hasTime) ??
+    parsedLinks.find((entry) => entry.isExact) ??
+    parsedLinks[0];
+  return preferred?.statusId ?? null;
 }
 
 function isRealMediaUrl(url: string): boolean {
