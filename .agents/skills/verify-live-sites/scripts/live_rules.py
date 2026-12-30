@@ -98,6 +98,21 @@ SAFE_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?
 ALLOWED_UA_FAMILIES = frozenset({"safari-webkit", "webkit-other", "non-webkit"})
 ALLOWED_MATCH_KINDS = frozenset({"Supported", "Idle", "Unsupported"})
 ALLOWED_DISCOVERY_KINDS = frozenset({"Items", "Degraded"})
+ALLOWED_DEGRADED_REASON_KEYS = frozenset(
+    {"missingFeedRoot", "missingItemContainers", "ambiguousStructure", "unsupportedMarkup"}
+)
+ALLOWED_LEAK_SIGNAL_KEYS = frozenset(
+    {
+        "author_handle",
+        "author_display_name",
+        "xds_author_handle",
+        "social_context",
+        "show_more_chrome",
+        "header_author_prefix",
+        "engagement_chrome",
+        "author_metadata_leak",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -407,6 +422,28 @@ def detect_changed_filters(
     return required, skipped_notes, None
 
 
+def parse_simctl_booted_payload(payload: Any) -> tuple[list[str], str | None]:
+    """Parse xcrun simctl JSON payload fail-closed, rejecting malformed device records."""
+    if not isinstance(payload, dict):
+        return [], "xcrun simctl JSON root must be an object (cannot confirm zero booted simulators)"
+    devices_map = payload.get("devices")
+    if not isinstance(devices_map, dict):
+        return [], "xcrun simctl JSON missing devices map (cannot confirm zero booted simulators)"
+    booted: list[str] = []
+    for runtime_key, runtime_devices in devices_map.items():
+        if not isinstance(runtime_key, str) or not isinstance(runtime_devices, list):
+            return [], "xcrun simctl JSON contains malformed runtime device list"
+        for dev in runtime_devices:
+            if not isinstance(dev, dict):
+                return [], "xcrun simctl JSON contains non-object device record"
+            state = dev.get("state")
+            if not isinstance(state, str) or not state.strip():
+                return [], "xcrun simctl JSON contains device record with missing state"
+            if state == "Booted":
+                booted.append(str(dev.get("name", "Simulator")))
+    return sorted(booted), None
+
+
 def detect_booted_simulators(repo_root: Path) -> tuple[list[str], str | None]:
     """Return names of any currently booted iOS/iPadOS simulators via xcrun simctl (fail-closed)."""
     proc = run_cmd(["xcrun", "simctl", "list", "devices", "booted", "--json"], repo_root, timeout=15)
@@ -417,17 +454,7 @@ def detect_booted_simulators(repo_root: Path) -> tuple[list[str], str | None]:
         payload = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
         return [], f"xcrun simctl returned invalid JSON (cannot confirm zero booted simulators): {exc}"
-    devices_map = payload.get("devices")
-    if not isinstance(devices_map, dict):
-        return [], "xcrun simctl JSON missing devices map (cannot confirm zero booted simulators)"
-    booted: list[str] = []
-    for runtime_devices in devices_map.values():
-        if not isinstance(runtime_devices, list):
-            continue
-        for dev in runtime_devices:
-            if isinstance(dev, dict) and dev.get("state") == "Booted":
-                booted.append(str(dev.get("name", "Simulator")))
-    return sorted(booted), None
+    return parse_simctl_booted_payload(payload)
 
 
 def detect_physical_mobile_devices(repo_root: Path) -> tuple[list[PhysicalMobileDevice], str | None]:
@@ -492,14 +519,19 @@ def scan_hygiene_leaks(payload: Any) -> list[str]:
     return errors
 
 
-def _validate_count_map(raw: Any, label: str) -> tuple[dict[str, int], list[str]]:
+def _validate_count_map(
+    raw: Any,
+    label: str,
+    *,
+    allowed_keys: frozenset[str],
+) -> tuple[dict[str, int], list[str]]:
     if not isinstance(raw, dict):
         return {}, [f"LIVE-01: {label} must be an object"]
     clean: dict[str, int] = {}
     errors: list[str] = []
     for k, v in raw.items():
-        if not isinstance(k, str) or not SAFE_TOKEN_RE.match(k):
-            errors.append(f"LIVE-01: {label} contains invalid key '{k}'")
+        if not isinstance(k, str) or k not in allowed_keys:
+            errors.append(f"LIVE-01: {label} contains disallowed diagnostic key '{k}'")
             continue
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             errors.append(f"LIVE-01: {label}.{k} must be a non-negative integer")
@@ -563,12 +595,22 @@ def _validate_summary_fields(summary: dict[str, Any]) -> tuple[dict[str, Any] | 
             errors.append(f"LIVE-01: summary.{field_name} must be an integer in 0..100000")
         else:
             counts[field_name] = val
-    degraded_reasons, dr_errs = _validate_count_map(summary.get("degraded_reasons"), "summary.degraded_reasons")
+    degraded_reasons, dr_errs = _validate_count_map(
+        summary.get("degraded_reasons"),
+        "summary.degraded_reasons",
+        allowed_keys=ALLOWED_DEGRADED_REASON_KEYS,
+    )
     leak_signals, ls_errs = _validate_count_map(
-        summary.get("author_chrome_leak_signals"), "summary.author_chrome_leak_signals"
+        summary.get("author_chrome_leak_signals"),
+        "summary.author_chrome_leak_signals",
+        allowed_keys=ALLOWED_LEAK_SIGNAL_KEYS,
     )
     errors.extend(dr_errs)
     errors.extend(ls_errs)
+    if counts.get("degraded_count") == 0 and degraded_reasons:
+        errors.append("LIVE-01: summary.degraded_reasons must be empty when degraded_count is 0")
+    if counts.get("author_chrome_leak_count") == 0 and leak_signals:
+        errors.append("LIVE-01: summary.author_chrome_leak_signals must be empty when author_chrome_leak_count is 0")
     if errors:
         return None, errors
     return {

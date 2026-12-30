@@ -616,16 +616,25 @@ def _expected_probe_sha_for_commit(
     ref: str | None,
     tree_sha: str,
 ) -> tuple[str | None, str | None]:
-    """Compute live probe_sha256 for any outgoing commit when its compiled dist/ is available."""
+    """Compute live probe_sha256 for any outgoing commit; fail closed if dist/ is missing or stale."""
     contract_dist = repo_root / "packages/contract/dist/site-document/index.js"
     if not contract_dist.is_file():
-        return None, None
+        return None, (
+            f"LIVE-01 ({desc.filter_id}): missing compiled packages/contract/dist/; "
+            "run 'pnpm run build' before verifying live proof"
+        )
     if desc.kind == "plugin":
         site_name = desc.filter_id.split(":", 1)[1]
         if not (repo_root / "plugins" / site_name / "dist" / "index.js").is_file():
-            return None, None
+            return None, (
+                f"LIVE-01 ({desc.filter_id}): missing compiled plugins/{site_name}/dist/index.js; "
+                "run 'pnpm run build' before verifying live proof"
+            )
     elif not (repo_root / "packages/site-document-engine/dist/index.js").is_file():
-        return None, None
+        return None, (
+            f"LIVE-01 ({desc.filter_id}): missing compiled packages/site-document-engine/dist/index.js; "
+            "run 'pnpm run build' before verifying live proof"
+        )
 
     wt_sha = R.compute_filter_tree_sha256(repo_root, desc, ref=None)
     if wt_sha != tree_sha:
@@ -833,7 +842,7 @@ def run_self_test() -> int:
     mod = importlib.util.module_from_spec(spec)
     sys.modules["live_selftest"] = mod
     spec.loader.exec_module(mod)
-    return int(mod.run_self_test(R, _verify_filters, _save_receipt, _utc_now_iso()))
+    return int(mod.run_self_test(R, _verify_filters, _save_receipt, _build_probe, _utc_now_iso()))
 
 
 def _build_parser() -> argparse.ArgumentParser:

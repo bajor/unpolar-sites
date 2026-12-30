@@ -284,6 +284,16 @@ function renderProbeRunnerCode(spec) {
 
   return `const HARD_MAX_CHARS = 1200;
 const HARD_MAX_UTF8_BYTES = 2400;
+const DOCUMENT_ITEM_RULES = ${JSON.stringify(spec.documentPayload ? JSON.parse(spec.documentPayload.rawDoc).items : null)};
+
+function __escapeRegex(s) {
+  return s.replace(/[.*+?^$()|[\\]\\\\{}]/g, "\\\\$&");
+}
+
+function __containsWholeToken(text, label) {
+  const re = new RegExp("(^|[^\\\\p{L}\\\\p{N}_])" + __escapeRegex(label) + "($|[^\\\\p{L}\\\\p{N}_])", "u");
+  return re.test(text);
+}
 
 function __detectChromeLeaks(item, text, filterId) {
   const signals = [];
@@ -333,12 +343,37 @@ function __detectChromeLeaks(item, text, filterId) {
       signals.push("engagement_chrome");
     }
   } else {
-    const authorNodes = item.querySelectorAll('a[rel="author"], [itemprop="author"], [data-author], .author, .username, .byline, header a[href]');
-    for (const node of Array.from(authorNodes)) {
-      const label = (node.textContent || "").trim();
-      if (label.length >= 3 && text.includes(label)) {
-        signals.push("author_metadata_leak");
-        break;
+    const authorNodes = Array.from(
+      item.querySelectorAll('a[rel="author"], [itemprop="author"], [data-author], .author, .username, .byline, header a[href]')
+    );
+    if (Array.isArray(DOCUMENT_ITEM_RULES)) {
+      const selectedNodes = [];
+      for (const rule of DOCUMENT_ITEM_RULES) {
+        if (!item.matches(rule.container)) continue;
+        for (const textSel of rule.text) {
+          for (const node of Array.from(item.querySelectorAll(textSel))) {
+            selectedNodes.push(node);
+          }
+        }
+      }
+      for (const authorNode of authorNodes) {
+        const label = (authorNode.textContent || "").trim();
+        if (label.length < 3) continue;
+        const overlapsSelected = selectedNodes.some(
+          (selNode) => selNode === authorNode || selNode.contains(authorNode) || authorNode.contains(selNode)
+        );
+        if (overlapsSelected && text.includes(label)) {
+          signals.push("author_metadata_leak");
+          break;
+        }
+      }
+    } else {
+      for (const node of authorNodes) {
+        const label = (node.textContent || "").trim();
+        if (label.length >= 3 && __containsWholeToken(text, label)) {
+          signals.push("author_metadata_leak");
+          break;
+        }
       }
     }
   }

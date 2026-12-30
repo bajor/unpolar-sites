@@ -71,7 +71,7 @@ def _run_verifier(
     )
 
 
-def _init_fixture_repo(root: Path) -> Path:
+def _init_fixture_repo(root: Path, *, with_dist: bool = True) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     for cmd in (
         ("init", "-b", "main"),
@@ -118,6 +118,22 @@ def _init_fixture_repo(root: Path) -> Path:
         )
         + "\n",
     }
+    if with_dist:
+        files.update(
+            {
+                "packages/contract/dist/index.js": (
+                    "export const EXTRACTION_BOUNDS = { maxChars: 1200, maxUtf8Bytes: 2400 };\n"
+                ),
+                "packages/contract/dist/site-document/index.js": (
+                    "export function parsePublicSuffixList() { return {}; }\n"
+                ),
+                "packages/site-document-engine/dist/index.js": (
+                    "export function createSiteDocumentEngine() { return { ok: true, plugin: {} }; }\n"
+                ),
+                "plugins/x/dist/index.js": "export function createXPlugin() { return {}; }\n",
+                "plugins/instagram/dist/index.js": "export function createInstagramPlugin() { return {}; }\n",
+            }
+        )
     for rel, content in files.items():
         target = root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -190,13 +206,13 @@ def _write_receipt(
     *,
     filter_id: str,
     tree_sha: str,
+    probe_sha: str,
     url_host: str,
     surfaces: tuple[str, ...],
     verified_at: str | None = None,
     mutator: object = None,
 ) -> Path:
     now = verified_at or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    probe_sha = "2" * 64
     receipt: dict[str, object] = {
         "schema_version": 1,
         "filter_id": filter_id,
@@ -245,6 +261,31 @@ def _write_receipt(
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return dest
+
+
+def _compute_probe_sha(repo: Path, filter_id: str) -> str:
+    _ensure_dist_built()
+    proc = subprocess.run(
+        [
+            "node",
+            str(BUILDER_PATH),
+            "--repo-root",
+            str(repo),
+            "--filter",
+            filter_id,
+            "--surface",
+            "page",
+            "--nonce",
+            "0" * 32,
+        ],
+        cwd=REPO_ROOT,
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"probe hash build failed: {proc.stdout}\n{proc.stderr}"
+    return str(json.loads(proc.stdout)["probe_sha256"])
 
 
 def _compute_tree_sha(repo: Path, filter_id: str, ref: str = "HEAD") -> str:
@@ -408,10 +449,13 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             assert _git(repo, "checkout", "main").returncode == 0
             x_sha = _compute_tree_sha(repo, "plugin:x")
             news_sha = _compute_tree_sha(repo, "document:news-site")
+            x_probe_sha = _compute_probe_sha(repo, "plugin:x")
+            news_probe_sha = _compute_probe_sha(repo, "document:news-site")
             _write_receipt(
                 proof_dir,
                 filter_id="plugin:x",
                 tree_sha=x_sha,
+                probe_sha=x_probe_sha,
                 url_host="x.com",
                 surfaces=("feed", "thread"),
             )
@@ -419,6 +463,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 proof_dir,
                 filter_id="document:news-site",
                 tree_sha=news_sha,
+                probe_sha=news_probe_sha,
                 url_host="news.ycombinator.com",
                 surfaces=("page",),
             )
@@ -433,6 +478,13 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             )
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
             self.assertIn("2 live filter(s) verified", passed.stdout)
+
+            # Removing compiled dist/ must fail closed rather than trusting the receipt's own hash.
+            (repo / "plugins/x/dist/index.js").unlink()
+            unbuilt_fail = _run_verifier("--repo-root", str(repo), "pre-push", proof_dir=proof_dir)
+            self.assertNotEqual(unbuilt_fail.returncode, 0)
+            self.assertIn("missing compiled plugins/x/dist/index.js", unbuilt_fail.stderr)
+            (repo / "plugins/x/dist/index.js").write_text("export function createXPlugin() { return {}; }\n", encoding="utf-8")
 
             # Editing shared PSL invalidates live document receipts.
             (repo / "packages/contract/data/public_suffix_list.dat").write_text("com\norg\nnet\n", encoding="utf-8")
@@ -516,6 +568,20 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 "author_chrome_leak_count must be 0",
             ),
             (
+                "disallowed_diagnostic_key",
+                lambda r: r["targets"]["desktop"]["surfaces"]["feed"]["probe"]["summary"][
+                    "degraded_reasons"
+                ].__setitem__("AliceAuthor", 1),
+                "disallowed diagnostic key",
+            ),
+            (
+                "nonempty_diagnostic_map_when_zero",
+                lambda r: r["targets"]["desktop"]["surfaces"]["feed"]["probe"]["summary"][
+                    "degraded_reasons"
+                ].__setitem__("unsupportedMarkup", 0),
+                "must be empty when degraded_count is 0",
+            ),
+            (
                 "apple_udid_leak",
                 lambda r: r.__setitem__("leaked_udid", "00008140-001234567890ABCD"),
                 "HYG-01:",
@@ -527,6 +593,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             assert _git(repo, "add", "plugins/instagram/src/index.ts").returncode == 0
             assert _git(repo, "commit", "-m", "edit ig").returncode == 0
             ig_sha = _compute_tree_sha(repo, "plugin:instagram")
+            ig_probe_sha = _compute_probe_sha(repo, "plugin:instagram")
 
             for name, mutator, expected_err in cases:
                 with self.subTest(case=name):
@@ -535,6 +602,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                         proof_dir,
                         filter_id="plugin:instagram",
                         tree_sha=ig_sha,
+                        probe_sha=ig_probe_sha,
                         url_host="www.instagram.com",
                         surfaces=("feed", "permalink", "comments"),
                         mutator=mutator,
@@ -549,6 +617,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 stale_dir,
                 filter_id="plugin:instagram",
                 tree_sha=ig_sha,
+                probe_sha=ig_probe_sha,
                 url_host="www.instagram.com",
                 surfaces=("feed", "permalink", "comments"),
                 verified_at=old_ts,
@@ -556,6 +625,17 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             stale_proc = _run_verifier("--repo-root", str(repo), "pre-push", proof_dir=stale_dir)
             self.assertNotEqual(stale_proc.returncode, 0)
             self.assertIn("proof is stale", stale_proc.stderr)
+
+            # Malformed simctl device records must fail closed.
+            sys.path.insert(0, str(SCRIPT_PATH.parent))
+            try:
+                import live_rules
+
+                _, sim_err = live_rules.parse_simctl_booted_payload({"devices": {"ios": [{"name": "iPad"}]}})
+                self.assertIsNotNone(sim_err)
+                self.assertIn("missing state", sim_err or "")
+            finally:
+                sys.path.pop(0)
 
     def test_probe_builder_executes_and_enforces_surface_alignment_on_fixtures(self) -> None:
         _ensure_dist_built()
@@ -684,6 +764,29 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             byline_res = json.loads(byline_run.stdout)
             self.assertFalse(byline_res["pass"], f"trailing byline leak must fail: {byline_res}")
             self.assertGreaterEqual(byline_res["summary"]["author_chrome_leak_count"], 1)
+
+            # Separate .byline ("Ann") outside selected text ("Announcement") must not false-positive.
+            clean_byline_html = (
+                "<main>"
+                '<article class="thread"><h2 class="thread-title">Announcement</h2>'
+                '<span class="byline">Ann</span>'
+                '<div class="thread-excerpt">Quarterly release notes</div></article>'
+                '<li class="comment"><div class="comment-body">Looks great</div></li>'
+                "</main>"
+            )
+            clean_harness = byline_harness.replace(json.dumps(byline_html), json.dumps(clean_byline_html))
+            clean_run = subprocess.run(
+                ["node", "--input-type=module", "-e", clean_harness],
+                cwd=REPO_ROOT,
+                env=_clean_env(),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(clean_run.returncode, 0, clean_run.stderr)
+            clean_res = json.loads(clean_run.stdout)
+            self.assertTrue(clean_res["pass"], f"separate byline must not false-positive: {clean_res}")
+            self.assertEqual(clean_res["summary"]["author_chrome_leak_count"], 0)
 
 
 if __name__ == "__main__":
