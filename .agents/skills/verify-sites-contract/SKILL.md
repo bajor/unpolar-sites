@@ -19,11 +19,10 @@ Enforces every invariant under `## Hard R1 Guardrails (NEVER VIOLATE)` in root
   `canonicalDomainAliases` between distinct registrable domains, and declared
   `reads`; pre-`045` checkouts without `plugins/x` or `plugins/instagram`
   report `not-yet-initialized` and exit `0`.
-- `purity` (`PURE-01`, `DEP-01`): `packages/contract/src/**` and
-  `packages/site-document/src/**` have zero external imports (with
-  `packages/site-document/src/**` additionally banning DOM, clock, timer, and
-  randomness APIs), plugins import only `@unpolar/sites-contract` (no
-  cross-plugin imports), and none use `browser.*`, `chrome.*`, `localStorage`,
+- `purity` (`PURE-01`, `DEP-01`): `packages/contract/src/**` has zero external
+  imports (with `packages/contract/src/site-document/**` additionally banning
+  DOM, clock, timer, and randomness APIs), plugins import only
+  `@unpolar/sites-contract` (no cross-plugin imports), and none use `browser.*`, `chrome.*`, `localStorage`,
   `sessionStorage`, `indexedDB`, `document.cookie`, `fetch`, `XMLHttpRequest`,
   `WebSocket`, `EventSource`, `navigator.sendBeacon`, `eval`, `new Function`,
   `Blob` / `URL.createObjectURL`, `data:` script URLs, or dynamic `import()`.

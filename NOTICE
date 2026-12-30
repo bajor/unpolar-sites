@@ -9,5 +9,5 @@ upstream licenses and provenance records (see LICENSES/pstack-MIT.txt and
 skills.lock.json).
 
 The pinned Mozilla Public Suffix List snapshot under
-packages/site-document/data/public_suffix_list.dat is included unmodified under
+packages/contract/data/public_suffix_list.dat is included unmodified under
 the Mozilla Public License, Version 2.0 (see LICENSES/MPL-2.0.txt).

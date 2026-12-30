@@ -1,6 +1,5 @@
 # Mirrors tools/sites/protected-paths.yaml as defense in depth (POL-01, PKG-01, SKL-02).
 /packages/contract/ @bajor
-/packages/site-document/ @bajor
 /documents/ @bajor
 /plugins/**/plugin.json @bajor
 /package.json @bajor

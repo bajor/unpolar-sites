@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/bajor/unpolar-sites/packages/site-document/schema/site-document.schema.json",
+  "$id": "https://github.com/bajor/unpolar-sites/packages/contract/schema/site-document.schema.json",
   "title": "Declarative Site Document (format: 1)",
   "type": "object",
   "additionalProperties": false,

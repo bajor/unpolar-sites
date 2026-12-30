@@ -106,12 +106,91 @@ def _strip_ts_comments(text: str) -> str:
     return TS_TOKEN_RE.sub(_replace, text)
 
 
-def _strip_ts_comments_and_strings(text: str) -> str:
-    """Remove TS/JS comments and string literals so identifier scans ignore string data."""
-    def _replace(match: re.Match[str]) -> str:
-        return "\n" * match.group(0).count("\n")
+def _scan_template_literal(text: str, start: int, out: list[str]) -> int:
+    """Emit newlines for template literal text while preserving ${...} code expressions."""
+    i = start + 1
+    n = len(text)
+    out.append(" ")
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "`":
+            return i + 1
+        if ch == "$" and i + 1 < n and text[i + 1] == "{":
+            out.append(" ")
+            i = _scan_ts_code(text, i + 2, out, stop_on_close_brace=True)
+            out.append(" ")
+            continue
+        if ch == "\n":
+            out.append("\n")
+        i += 1
+    return n
 
-    return TS_TOKEN_RE.sub(_replace, text)
+
+def _scan_ts_code(
+    text: str,
+    start: int,
+    out: list[str],
+    *,
+    stop_on_close_brace: bool = False,
+) -> int:
+    i = start
+    n = len(text)
+    brace_depth = 0
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            end = text.find("\n", i + 2)
+            if end == -1:
+                return n
+            out.append("\n")
+            i = end + 1
+            continue
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            if end == -1:
+                return n
+            out.append("\n" * text[i : end + 2].count("\n"))
+            i = end + 2
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" ")
+            i += 1
+            while i < n:
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == quote:
+                    i += 1
+                    break
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if ch == "`":
+            i = _scan_template_literal(text, i, out)
+            continue
+        if stop_on_close_brace:
+            if ch == "{":
+                brace_depth += 1
+            elif ch == "}":
+                if brace_depth == 0:
+                    return i + 1
+                brace_depth -= 1
+        out.append(ch)
+        i += 1
+    return n
+
+
+def _strip_ts_comments_and_strings(text: str) -> str:
+    """Remove comments and static string/template text while preserving ${...} code expressions."""
+    out: list[str] = []
+    _scan_ts_code(text, 0, out)
+    return "".join(out)
 
 
 def _should_skip(rel_parts: tuple[str, ...], name: str) -> bool:
@@ -182,9 +261,20 @@ def check_lint_and_size(
 
 def _is_purity_target(rel: Path) -> bool:
     parts = rel.parts
-    if len(parts) >= 3 and parts[0] == "packages" and parts[1] in {"contract", "site-document"} and parts[2] == "src":
+    if len(parts) >= 3 and parts[0] == "packages" and parts[1] == "contract" and parts[2] == "src":
         return True
     return len(parts) >= 3 and parts[0] == "plugins" and parts[2] == "src"
+
+
+def _is_site_document_rel(rel: Path) -> bool:
+    parts = rel.parts
+    return (
+        len(parts) >= 4
+        and parts[0] == "packages"
+        and parts[1] == "contract"
+        and parts[2] == "src"
+        and parts[3] == "site-document"
+    )
 
 
 def _extract_import_specifiers(code_only: str) -> list[str]:
@@ -310,9 +400,7 @@ def check_purity(
             is_contract = (
                 len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "contract"
             )
-            is_site_document = (
-                len(rel.parts) >= 2 and rel.parts[0] == "packages" and rel.parts[1] == "site-document"
-            )
+            is_site_document = _is_site_document_rel(rel)
             plugin_root = (
                 _resolve_plugin_root(resolved_root, rel)
                 if resolved_path.is_relative_to(resolved_root)
@@ -338,7 +426,7 @@ def check_purity(
         if not _is_purity_target(rel):
             continue
         is_contract = rel.parts[0] == "packages" and rel.parts[1] == "contract"
-        is_site_document = rel.parts[0] == "packages" and rel.parts[1] == "site-document"
+        is_site_document = _is_site_document_rel(rel)
         plugin_root = _resolve_plugin_root(root, rel)
         errors.extend(
             check_file_purity(

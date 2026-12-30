@@ -290,6 +290,22 @@
       "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://[::1]/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
     },
     {
+      "id": "matches-ipv4-hex-literal",
+      "rule": "matches.no_ip_literal",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_ip_literal",
+      "description": "matches[0] uses a hex/shorthand IPv4 literal host (WHATWG URL IPv4)",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://0x7f.1/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
+      "id": "matches-numeric-tld",
+      "rule": "matches.no_ip_literal",
+      "expectedField": "matches[0]",
+      "expectedLimit": "matches.no_ip_literal",
+      "description": "matches[0] ends with an all-numeric label parsed as IPv4 by WHATWG URL",
+      "raw": "{\"format\": 1, \"name\": \"Example Forum\", \"matches\": [\"https://foo.123/*\"], \"items\": [{\"container\": \"article.thread\", \"text\": [\"h2.thread-title\", \"div.thread-excerpt\"]}, {\"container\": \"li.comment\", \"text\": [\"div.comment-body\"]}]}"
+    },
+    {
       "id": "matches-wildcard-host",
       "rule": "matches.no_wildcard_host",
       "expectedField": "matches[0]",

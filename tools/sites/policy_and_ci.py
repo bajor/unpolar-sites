@@ -13,7 +13,6 @@ from .release_tags import CONTRACT_BUMP_PATTERNS, check_release_tags
 REQUIRED_PROTECTED_PATTERNS = frozenset(
     {
         "packages/contract/**",
-        "packages/site-document/**",
         "documents/**",
         "plugins/**/plugin.json",
         "package.json",
@@ -54,7 +53,6 @@ TS_TRIGGER_PATTERNS = (
 
 ROOT_CONFIG_PATTERNS = (
     "packages/contract/**",
-    "packages/site-document/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",

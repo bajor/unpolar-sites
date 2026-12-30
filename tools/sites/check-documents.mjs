@@ -8,13 +8,13 @@ import { Window } from "happy-dom";
 import {
   parsePublicSuffixList,
   validateSiteDocument,
-} from "../../packages/site-document/dist/index.js";
+} from "../../packages/contract/dist/site-document/index.js";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = resolve(SCRIPT_DIR, "../..");
 const DEFAULT_PSL_PATH = join(
   DEFAULT_REPO_ROOT,
-  "packages/site-document/data/public_suffix_list.dat",
+  "packages/contract/data/public_suffix_list.dat",
 );
 
 function parseArgs(argv) {

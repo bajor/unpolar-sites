@@ -270,6 +270,74 @@ class SitesReleasePipelineUnitTests(unittest.TestCase):
             self.assertEqual(code_orphan, 1)
             self.assertIn("orphaned tag", out_orphan)
 
+    def test_v2_release_stages_conformance_and_documents_and_triggers_on_documents_change(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            sha1 = _init_repo(root)
+            _git(root, "tag", "-a", "v1.0.0", "-m", "v1.0.0", sha1)
+
+            contract = root / "packages" / "contract"
+            (contract / "VERSION").write_text("2\n", encoding="utf-8")
+            (contract / "src" / "version.ts").write_text(
+                "export const CONTRACT_VERSION = 2 as const;\n", encoding="utf-8"
+            )
+            (contract / "package.json").write_text(
+                json.dumps({"name": "@unpolar/sites-contract", "version": "2.0.0"}) + "\n",
+                encoding="utf-8",
+            )
+            (contract / "dist" / "site-document").mkdir(parents=True)
+            (contract / "dist" / "site-document" / "index.js").write_text(
+                "export const ok = true;\n", encoding="utf-8"
+            )
+            (contract / "dist" / "site-document" / "index.d.ts").write_text(
+                "export declare const ok: true;\n", encoding="utf-8"
+            )
+            (contract / "schema" / "site-document.format.json").write_text("{}\n", encoding="utf-8")
+            (contract / "schema" / "site-document.schema.json").write_text("{}\n", encoding="utf-8")
+            (contract / "conformance").mkdir(parents=True)
+            (contract / "conformance" / "valid.example.json").write_text("{}\n", encoding="utf-8")
+            (contract / "conformance" / "refusals.json").write_text("{}\n", encoding="utf-8")
+            (contract / "data").mkdir(parents=True)
+            (contract / "data" / "public_suffix_list.dat").write_text("com\n", encoding="utf-8")
+            (root / "LICENSES").mkdir(parents=True)
+            (root / "LICENSES" / "MPL-2.0.txt").write_text("MPL 2.0\n", encoding="utf-8")
+            (root / "documents" / "fixtures").mkdir(parents=True)
+            (root / "documents" / "FORMAT.md").write_text("# Format\n", encoding="utf-8")
+            (root / "documents" / "example-forum.json").write_text("{}\n", encoding="utf-8")
+            (root / "documents" / "fixtures" / "example-forum.html").write_text(
+                "<article>fixture</article>\n", encoding="utf-8"
+            )
+            _git(root, "add", "-A")
+            _git(root, "commit", "-q", "-m", "v2 site-document and documents")
+            sha2 = _git(root, "rev-parse", "HEAD")
+
+            out_v2 = Path(tmp) / "out-v2"
+            code, out = run_release_publish(
+                root, out_dir=out_v2, publish=False, main_ref="main", skip_build=True
+            )
+            self.assertEqual(code, 0, out)
+            self.assertIn("PACKED v2.0.0", out)
+            with tarfile.open(out_v2 / "unpolar-sites-v2.0.0.tgz", mode="r:gz") as tf:
+                names = set(tf.getnames())
+            self.assertIn("package/packages/contract/conformance/valid.example.json", names)
+            self.assertIn("package/packages/contract/conformance/refusals.json", names)
+            self.assertIn("package/packages/contract/data/public_suffix_list.dat", names)
+            self.assertIn("package/LICENSES/MPL-2.0.txt", names)
+            self.assertIn("package/documents/FORMAT.md", names)
+            self.assertIn("package/documents/example-forum.json", names)
+            self.assertFalse(any("fixtures" in n for n in names))
+
+            # Tag v2.0.0 and verify a documents/-only edit triggers a v2.1.0 release.
+            _git(root, "tag", "-a", "v2.0.0", "-m", "v2.0.0", sha2)
+            (root / "documents" / "FORMAT.md").write_text("# Format updated\n", encoding="utf-8")
+            _git(root, "add", "documents/FORMAT.md")
+            _git(root, "commit", "-q", "-m", "update documents/FORMAT.md")
+            plan = plan_release(root, main_ref="main")
+            self.assertEqual(getattr(plan, "tag", None), ReleaseTag(2, 1))
+
 
 if __name__ == "__main__":
     unittest.main()

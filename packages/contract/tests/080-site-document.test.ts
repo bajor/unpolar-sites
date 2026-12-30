@@ -13,7 +13,7 @@ import {
   SITE_DOCUMENT_LIMITS,
   validateSiteDocument,
   type SiteDocumentLimitId,
-} from "../src/index.js";
+} from "../src/site-document/index.js";
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(PKG_DIR, "../..");
@@ -248,10 +248,11 @@ describe("080 Declarative site document format, validator, fixtures, and documen
       ["network", 'export const x = fetch("https://example.invalid/");\n'],
       ["storage", 'export const x = localStorage.getItem("k");\n'],
       ["clock", "export const x = Date.now();\n"],
+      ["template-clock", "export const x = `ts=${String(Date.now())}`;\n"],
     ];
 
     withTempDir((dir) => {
-      const fakePkgSrc = join(dir, "packages/site-document/src");
+      const fakePkgSrc = join(dir, "packages/contract/src/site-document");
       mkdirSync(fakePkgSrc, { recursive: true });
       for (const [kind, code] of impureSamples) {
         const sampleFile = join(fakePkgSrc, `impure-${kind}.ts`);
@@ -272,35 +273,39 @@ describe("080 Declarative site document format, validator, fixtures, and documen
       "document-unknown-key-question",
     ];
 
-    for (const id of sampleIds) {
-      const fixture = refusalSuite.refusals.find((item) => item.id === id);
-      expect(fixture, `Missing refusal fixture '${id}'`).toBeDefined();
-      if (fixture === undefined) continue;
+    withTempDir((dir) => {
+      const docsDir = join(dir, "documents");
+      mkdirSync(join(docsDir, "fixtures"), { recursive: true });
+      writeFileSync(join(docsDir, "FORMAT.md"), "# Guide\n");
 
-      const direct = validateSiteDocument(fixtureInput(fixture), psl);
-      expect(direct.ok).toBe(false);
-      if (direct.ok) continue;
+      const expectedRefusals: { id: string; field: string; limit: string }[] = [];
+      for (const id of sampleIds) {
+        const fixture = refusalSuite.refusals.find((item) => item.id === id);
+        expect(fixture, `Missing refusal fixture '${id}'`).toBeDefined();
+        if (fixture === undefined) continue;
 
-      withTempDir((dir) => {
-        const docsDir = join(dir, "documents");
-        mkdirSync(join(docsDir, "fixtures"), { recursive: true });
-        writeFileSync(join(docsDir, "FORMAT.md"), "# Guide\n");
-        const docPath = join(docsDir, `${id}.json`);
-        writeFileSync(docPath, fixtureInput(fixture));
+        const direct = validateSiteDocument(fixtureInput(fixture), psl);
+        expect(direct.ok).toBe(false);
+        if (direct.ok) continue;
 
-        const checkRes = runSitesCli(["check-documents", "--documents-dir", docsDir]);
-        expect(checkRes.status).not.toBe(0);
-        expect(checkRes.stderr).toContain(`documents/${id}.json`);
-        expect(checkRes.stderr).toContain(`field '${direct.error.field}'`);
-        expect(checkRes.stderr).toContain(`limit '${direct.error.limit}'`);
-      });
-    }
+        writeFileSync(join(docsDir, `${id}.json`), fixtureInput(fixture));
+        expectedRefusals.push({ id, field: direct.error.field, limit: direct.error.limit });
+      }
+
+      const checkRes = runSitesCli(["check-documents", "--documents-dir", docsDir]);
+      expect(checkRes.status).not.toBe(0);
+      for (const expected of expectedRefusals) {
+        expect(checkRes.stderr).toContain(`documents/${expected.id}.json`);
+        expect(checkRes.stderr).toContain(`field '${expected.field}'`);
+        expect(checkRes.stderr).toContain(`limit '${expected.limit}'`);
+      }
+    });
   });
 
   it("@task-080 @REQ-IMPORTED-SITES A3 reports format, conformance fixtures, and documents/ changes as protected paths", () => {
     const protectedTargets: readonly [string, string][] = [
-      ["packages/site-document/schema/site-document.format.json", '{"formatVersion":1}\n'],
-      ["packages/site-document/conformance/refusals.json", '{"formatVersion":1,"refusals":[]}\n'],
+      ["packages/contract/schema/site-document.format.json", '{"formatVersion":1}\n'],
+      ["packages/contract/conformance/refusals.json", '{"formatVersion":1,"refusals":[]}\n'],
       ["documents/example-forum.json", '{"format":1}\n'],
     ];
 

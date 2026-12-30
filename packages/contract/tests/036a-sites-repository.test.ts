@@ -254,7 +254,7 @@ describe("036a SitePlugin contract, plugin.json schema, and stage-S gates", () =
       }),
     };
 
-    expect(samplePlugin.contractVersion).toBe(1);
+    expect(samplePlugin.contractVersion).toBe(contract.CONTRACT_VERSION);
     expect(emptyOutcome.kind).toBe("EmptyText");
     expect(degradedOutcome.kind).toBe("Degraded");
   });

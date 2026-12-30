@@ -73,7 +73,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["packages/site-document/src/**/*.ts"],
+    files: ["packages/contract/src/site-document/**/*.ts"],
     rules: {
       "no-restricted-globals": [
         "error",
