@@ -122,13 +122,18 @@ Proof standards (all enforced fail-closed):
   `comment_item_count >= 1` for Instagram `comments`) must match the requested
   surface.
 - Physical hardware only: `is_simulator == false` on both targets, zero booted
-  iOS/iPadOS simulators (`xcrun simctl list devices booted`) during
+  iOS/iPadOS simulators (`xcrun simctl list devices booted` fail-closed) during
   `prepare-mobile`/`record-mobile`, physical `iPad*`/`iPhone*` verified via
   `xcrun devicectl` matching the challenge device, and mobile WebKit/touch
-  runtime signal confirmed.
-- Outgoing ref coverage: `.githooks/pre-push` and `tools/install-hooks.sh`
-  preserve Git's ref-update stdin and validate every outgoing non-deletion ref
-  tip, not only `HEAD`.
+  runtime signal confirmed. Because iPadOS Mobile Safari exposes no public
+  headless automation API for logged-in user tabs, `prepare-mobile` /
+  `record-mobile` pairs local Web Inspector execution on the selected physical
+  device with fail-closed simulator blocking, single-use 60-minute nonces, and
+  strict schema/value validation.
+- Outgoing ref coverage: `.githooks/pre-push` requires the v2 wrapper installed
+  by `make install-hooks` (`UNPOLAR_PRE_PUSH_WRAPPER_V=2`) and fails closed if
+  `--stdin-ref-updates` receives empty input, ensuring every outgoing
+  non-deletion ref tip is validated, not only `HEAD`.
 - Behavioral pass criteria per surface:
   - `match.kind == "Supported"` on a declared host from `matches` with the
     expected `match.view` for that surface

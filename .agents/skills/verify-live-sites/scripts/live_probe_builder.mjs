@@ -336,7 +336,7 @@ function __detectChromeLeaks(item, text, filterId) {
     const authorNodes = item.querySelectorAll('a[rel="author"], [itemprop="author"], [data-author], .author, .username, .byline, header a[href]');
     for (const node of Array.from(authorNodes)) {
       const label = (node.textContent || "").trim();
-      if (label.length >= 3 && (text === label || text.startsWith(label + " ") || text.startsWith(label + "\\n"))) {
+      if (label.length >= 3 && text.includes(label)) {
         signals.push("author_metadata_leak");
         break;
       }

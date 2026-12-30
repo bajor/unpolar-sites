@@ -379,6 +379,18 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             self.assertIn("plugin:x", blocked.stderr)
             self.assertIn("document:news-site", blocked.stderr)
 
+            # Empty stdin in --stdin-ref-updates mode must fail closed (outdated wrapper).
+            empty_stdin_fail = _run_verifier(
+                "--repo-root",
+                str(repo),
+                "pre-push",
+                "--stdin-ref-updates",
+                proof_dir=proof_dir,
+                stdin_text="",
+            )
+            self.assertNotEqual(empty_stdin_fail.returncode, 0)
+            self.assertIn("make install-hooks", empty_stdin_fail.stderr)
+
             # Checking out a clean branch while pushing feature_sha via stdin must still block.
             assert _git(repo, "checkout", "-b", "clean-branch", "origin/main").returncode == 0
             stdin_line = f"refs/heads/main {feature_sha} refs/heads/main {'0' * 40}\n"
@@ -481,6 +493,13 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                     "raw_post_text", "private content"
                 ),
                 "unexpected top-level probe field(s)",
+            ),
+            (
+                "string_smuggled_in_viewport_width",
+                lambda r: r["targets"]["mobile"]["surfaces"]["feed"]["probe"]["runtime"].__setitem__(
+                    "viewport_width", "leaked post text"
+                ),
+                "runtime.viewport_width must be an integer",
             ),
             (
                 "degraded_item",
@@ -618,6 +637,53 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                     self.assertEqual(result["pass"], expected_pass, f"unexpected pass={result['pass']}: {result}")
                     self.assertEqual(result["nonce"], nonce)
                     self.assertEqual(result["probe_sha256"], meta["probe_sha256"])
+
+            # Verify trailing .byline text inside an extracted document container triggers author_metadata_leak.
+            byline_build = _run_verifier(
+                "build-probe",
+                "--filter",
+                "document:example-forum",
+                "--surface",
+                "page",
+                "--nonce",
+                "cafebabe" * 4,
+                "--out-dir",
+                str(out_dir),
+                "--skip-build",
+            )
+            self.assertEqual(byline_build.returncode, 0, byline_build.stdout + byline_build.stderr)
+            byline_probe = json.loads(byline_build.stdout)["out_path"]
+            byline_html = (
+                "<main>"
+                '<article class="thread"><h2 class="thread-title">Topic</h2>'
+                '<div class="thread-excerpt">Discussion body <span class="byline">Author Name</span></div></article>'
+                '<li class="comment"><div class="comment-body">Clean comment</div></li>'
+                "</main>"
+            )
+            byline_harness = (
+                "import { readFileSync } from 'node:fs';\n"
+                "import vm from 'node:vm';\n"
+                "import { Window } from 'happy-dom';\n"
+                "const win = new Window({ url: 'https://forum.example.com/t/2' });\n"
+                "Object.defineProperty(win.navigator, 'userAgent', { value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15', configurable: true });\n"
+                f"win.document.write({json.dumps(byline_html)});\n"
+                f"const code = readFileSync({json.dumps(byline_probe)}, 'utf8');\n"
+                "const ctx = vm.createContext({ window: win, document: win.document, navigator: win.navigator, URL, TextEncoder, Node: win.Node, Element: win.Element, HTMLElement: win.HTMLElement });\n"
+                "process.stdout.write(String(vm.runInContext(code, ctx)));\n"
+                "win.close();\n"
+            )
+            byline_run = subprocess.run(
+                ["node", "--input-type=module", "-e", byline_harness],
+                cwd=REPO_ROOT,
+                env=_clean_env(),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(byline_run.returncode, 0, byline_run.stderr)
+            byline_res = json.loads(byline_run.stdout)
+            self.assertFalse(byline_res["pass"], f"trailing byline leak must fail: {byline_res}")
+            self.assertGreaterEqual(byline_res["summary"]["author_chrome_leak_count"], 1)
 
 
 if __name__ == "__main__":

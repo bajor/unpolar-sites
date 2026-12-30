@@ -154,7 +154,9 @@ def _ensure_head_clean_for_filter(repo_root: Path, desc: Any, ref: str | None, t
 
 
 def _check_no_booted_simulators(repo_root: Path) -> str | None:
-    booted, _ = R.detect_booted_simulators(repo_root)
+    booted, sim_err = R.detect_booted_simulators(repo_root)
+    if sim_err is not None:
+        return f"LIVE-01 (mobile): {sim_err}"
     if booted:
         return (
             f"LIVE-01 (mobile): booted iOS/iPadOS Simulator detected ({', '.join(booted)}); "
@@ -309,7 +311,7 @@ def cmd_run_desktop(repo_root: Path, args: argparse.Namespace) -> int:
     if dirty_err is not None:
         print(dirty_err, file=sys.stderr)
         return 1
-    build_err = _ensure_fresh_build(repo_root, skip_build=args.skip_build)
+    build_err = _ensure_fresh_build(repo_root, skip_build=False)
     if build_err is not None:
         print(build_err, file=sys.stderr)
         return 1
@@ -418,7 +420,7 @@ def cmd_prepare_mobile(repo_root: Path, args: argparse.Namespace) -> int:
     if dirty_err is not None:
         print(dirty_err, file=sys.stderr)
         return 1
-    build_err = _ensure_fresh_build(repo_root, skip_build=args.skip_build)
+    build_err = _ensure_fresh_build(repo_root, skip_build=False)
     if build_err is not None:
         print(build_err, file=sys.stderr)
         return 1
@@ -608,21 +610,29 @@ def cmd_record_mobile(repo_root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def _expected_probe_sha_if_buildable(repo_root: Path, desc: Any, ref: str | None) -> str | None:
-    """Compute live probe_sha256 when inspecting clean HEAD in a built workspace."""
-    if ref not in (None, "HEAD"):
-        return None
-    if ref == "HEAD" and R.compute_filter_tree_sha256(repo_root, desc, ref=None) != R.compute_filter_tree_sha256(repo_root, desc, ref="HEAD"):
-        return None
+def _expected_probe_sha_for_commit(
+    repo_root: Path,
+    desc: Any,
+    ref: str | None,
+    tree_sha: str,
+) -> tuple[str | None, str | None]:
+    """Compute live probe_sha256 for any outgoing commit when its compiled dist/ is available."""
     contract_dist = repo_root / "packages/contract/dist/site-document/index.js"
     if not contract_dist.is_file():
-        return None
+        return None, None
     if desc.kind == "plugin":
         site_name = desc.filter_id.split(":", 1)[1]
         if not (repo_root / "plugins" / site_name / "dist" / "index.js").is_file():
-            return None
+            return None, None
     elif not (repo_root / "packages/site-document-engine/dist/index.js").is_file():
-        return None
+        return None, None
+
+    wt_sha = R.compute_filter_tree_sha256(repo_root, desc, ref=None)
+    if wt_sha != tree_sha:
+        return None, (
+            f"LIVE-01 ({desc.filter_id}): outgoing ref tree ({tree_sha[:12]}) differs from built working tree "
+            f"({wt_sha[:12]}); checkout the outgoing commit and run 'pnpm run build' before pushing"
+        )
     meta, err = _build_probe(
         repo_root,
         filter_id=desc.filter_id,
@@ -630,8 +640,8 @@ def _expected_probe_sha_if_buildable(repo_root: Path, desc: Any, ref: str | None
         nonce="0" * 32,
     )
     if err is not None or meta is None:
-        return None
-    return str(meta.get("probe_sha256", "")) or None
+        return None, f"LIVE-01 ({desc.filter_id}): could not verify compiled probe_sha256: {err}"
+    return str(meta.get("probe_sha256", "")) or None, None
 
 
 def _verify_filters(
@@ -663,7 +673,11 @@ def _verify_filters(
             errors.append(err_msg)
             details.append({"filter_id": desc.filter_id, "tree_sha": tree_sha, "status": "corrupt", "errors": [err_msg]})
             continue
-        live_probe_sha = _expected_probe_sha_if_buildable(repo_root, desc, ref)
+        live_probe_sha, probe_err = _expected_probe_sha_for_commit(repo_root, desc, ref, tree_sha)
+        if probe_err is not None:
+            errors.append(probe_err)
+            details.append({"filter_id": desc.filter_id, "tree_sha": tree_sha, "status": "fail", "errors": [probe_err]})
+            continue
         val_errs = R.validate_receipt(
             receipt,
             desc=desc,
@@ -683,16 +697,19 @@ def _verify_filters(
     return errors, details
 
 
-def _resolve_target_refs(args: argparse.Namespace) -> tuple[list[tuple[str, str]], bool]:
+def _resolve_target_refs(args: argparse.Namespace) -> tuple[list[tuple[str, str]], bool, str | None]:
     if not getattr(args, "stdin_ref_updates", False):
-        return [(args.head, args.head)], False
+        return [(args.head, args.head)], False, None
     raw = sys.stdin.read()
     if not raw.strip():
-        return [(args.head, args.head)], False
+        return [], False, (
+            "LIVE-01: --stdin-ref-updates received no git ref updates; "
+            "run 'make install-hooks' to upgrade your .git/hooks/pre-push wrapper (or omit --stdin-ref-updates for manual HEAD checks)"
+        )
     outgoing = R.parse_pre_push_ref_updates(raw)
     if not outgoing:
-        return [], True
-    return outgoing, False
+        return [], True, None
+    return outgoing, False, None
 
 
 def cmd_pre_push(repo_root: Path, args: argparse.Namespace) -> int:
@@ -702,7 +719,10 @@ def cmd_pre_push(repo_root: Path, args: argparse.Namespace) -> int:
         print(f"[pre-push] FAIL: {base_err}", file=sys.stderr)
         return 1
 
-    target_refs, only_deletions = _resolve_target_refs(args)
+    target_refs, only_deletions, ref_err = _resolve_target_refs(args)
+    if ref_err is not None:
+        print(f"[pre-push] FAIL: {ref_err}", file=sys.stderr)
+        return 1
     evidence_dir = Path(args.evidence_dir).resolve() if args.evidence_dir else None
     if only_deletions:
         summary = {"base": resolved_base, "refs": [], "changed_filters": [], "total_errors": 0, "status": "PASS"}
@@ -836,7 +856,6 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--surface", required=True)
     rd.add_argument("--working-tree", action="store_true")
     rd.add_argument("--allow-extra-surface", action="store_true")
-    rd.add_argument("--skip-build", action="store_true")
 
     pm = sub.add_parser("prepare-mobile")
     pm.add_argument("--filter", required=True)
@@ -844,7 +863,6 @@ def _build_parser() -> argparse.ArgumentParser:
     pm.add_argument("--device-class", choices=["ipad", "iphone"], default=None)
     pm.add_argument("--working-tree", action="store_true")
     pm.add_argument("--copy-probe", action="store_true")
-    pm.add_argument("--skip-build", action="store_true")
 
     rm = sub.add_parser("record-mobile")
     rm.add_argument("--filter", required=True)
