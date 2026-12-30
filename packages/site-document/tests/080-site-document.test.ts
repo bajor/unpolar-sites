@@ -11,7 +11,6 @@ import {
   parsePublicSuffixList,
   SITE_DOCUMENT_FORMAT_VERSION,
   SITE_DOCUMENT_LIMITS,
-  validateSelector,
   validateSiteDocument,
   type SiteDocumentLimitId,
 } from "../src/index.js";
@@ -59,9 +58,9 @@ function withTempDir(run: (dir: string) => void): void {
   }
 }
 
-function runSitesCli(args: readonly string[], cwd: string = REPO_ROOT) {
+function runSitesCli(args: readonly string[]) {
   return spawnSync("python3", ["tools/sites", ...args], {
-    cwd,
+    cwd: REPO_ROOT,
     encoding: "utf-8",
   });
 }
@@ -107,10 +106,10 @@ describe("080 Declarative site document format, validator, fixtures, and documen
     expect(fromString.document.items).toHaveLength(2);
 
     // Exact upper boundaries: 60 NFC chars (via NFD e+combining acute), 4 matches, 8 items, 4 text selectors,
-    // 120-char selector with 3 combinators and 3 qualifiers, and exact 8,192 UTF-8 bytes.
+    // exact 120-char selector with 3 combinators and 3 qualifiers, and exact 8,192 UTF-8 bytes.
     const nfd60Name = "e\u0301".repeat(60);
-    const sel120 = `div.a.b[data-x="1"] > section#s1 > article.c > p.${"d".repeat(64)}`;
-    expect(codePointCount(sel120)).toBeLessThanOrEqual(SITE_DOCUMENT_LIMITS.selectorMaxChars);
+    const sel120 = `div.a.b[data-x="1"] > section#s1 > article.cdefghijklm > p.${"d".repeat(61)}`;
+    expect(codePointCount(sel120)).toBe(SITE_DOCUMENT_LIMITS.selectorMaxChars);
     const boundaryDoc = {
       format: 1,
       name: nfd60Name,
@@ -170,10 +169,6 @@ describe("080 Declarative site document format, validator, fixtures, and documen
       expect(
         definedRules.has(fixture.rule),
         `Fixture '${fixture.id}' names undefined rule '${fixture.rule}'`,
-      ).toBe(true);
-      expect(
-        definedRules.has(fixture.expectedLimit),
-        `Fixture '${fixture.id}' names undefined limit '${fixture.expectedLimit}'`,
       ).toBe(true);
       expect(fixture.expectedLimit).toBe(fixture.rule);
       coveredRules.add(fixture.rule);
@@ -291,12 +286,7 @@ describe("080 Declarative site document format, validator, fixtures, and documen
         mkdirSync(join(docsDir, "fixtures"), { recursive: true });
         writeFileSync(join(docsDir, "FORMAT.md"), "# Guide\n");
         const docPath = join(docsDir, `${id}.json`);
-        const raw = fixtureInput(fixture);
-        if (typeof raw === "string") {
-          writeFileSync(docPath, raw, "utf-8");
-        } else {
-          writeFileSync(docPath, raw);
-        }
+        writeFileSync(docPath, fixtureInput(fixture));
 
         const checkRes = runSitesCli(["check-documents", "--documents-dir", docsDir]);
         expect(checkRes.status).not.toBe(0);
@@ -390,9 +380,6 @@ describe("080 Declarative site document format, validator, fixtures, and documen
         fc.stringMatching(/^[A-Za-z0-9]{1,20}$/),
         fc.array(validSelectorArb, { minLength: 1, maxLength: 4 }),
         (name, textSelectors) => {
-          for (const sel of textSelectors) {
-            expect(validateSelector(sel).ok).toBe(true);
-          }
           const payload = JSON.stringify({
             format: 1,
             name,

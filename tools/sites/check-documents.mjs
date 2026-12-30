@@ -19,63 +19,42 @@ const DEFAULT_PSL_PATH = join(
 
 function parseArgs(argv) {
   let documentsDir = join(DEFAULT_REPO_ROOT, "documents");
-  let pslPath = DEFAULT_PSL_PATH;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--documents-dir" && i + 1 < argv.length) {
       documentsDir = resolve(argv[i + 1]);
       i += 1;
-    } else if (arg === "--psl" && i + 1 < argv.length) {
-      pslPath = resolve(argv[i + 1]);
-      i += 1;
     } else {
       throw new Error(`Unknown or incomplete argument: ${arg}`);
     }
   }
-  return { documentsDir, pslPath };
+  return { documentsDir };
 }
 
-function extractDocumentItems(html, siteDocument) {
+function extractRuleItemCounts(html, siteDocument) {
   const win = new Window({ url: "https://example.invalid/" });
   try {
     win.document.write(html);
-    const perRuleCounts = [];
-    let totalExtracted = 0;
-    for (const rule of siteDocument.items) {
-      const containers = win.document.querySelectorAll(rule.container);
+    return siteDocument.items.map((rule) => {
       let ruleExtracted = 0;
-      for (const container of containers) {
-        const parts = [];
-        for (const textSelector of rule.text) {
-          const nodes = container.querySelectorAll(textSelector);
-          for (const node of nodes) {
-            const text = (node.textContent ?? "").trim();
-            if (text.length > 0) parts.push(text);
-          }
-        }
-        if (parts.length > 0) {
-          ruleExtracted += 1;
-          totalExtracted += 1;
-        }
+      for (const container of win.document.querySelectorAll(rule.container)) {
+        const hasText = rule.text.some((textSelector) =>
+          Array.from(container.querySelectorAll(textSelector)).some(
+            (node) => (node.textContent ?? "").trim().length > 0,
+          ),
+        );
+        if (hasText) ruleExtracted += 1;
       }
-      perRuleCounts.push(ruleExtracted);
-    }
-    return { totalExtracted, perRuleCounts };
+      return ruleExtracted;
+    });
   } finally {
     win.close();
   }
 }
 
-function checkDocuments(documentsDir, pslPath) {
+function checkDocuments(documentsDir) {
   const errors = [];
-  if (!existsSync(documentsDir) || !statSync(documentsDir).isDirectory()) {
-    return { errors: [`SITE-02: documents directory does not exist: ${documentsDir}`], checked: 0 };
-  }
-  if (!existsSync(pslPath)) {
-    return { errors: [`SITE-02: pinned Public Suffix List missing: ${pslPath}`], checked: 0 };
-  }
-
-  const psl = parsePublicSuffixList(readFileSync(pslPath, "utf-8"));
+  const psl = parsePublicSuffixList(readFileSync(DEFAULT_PSL_PATH, "utf-8"));
   const entries = readdirSync(documentsDir, { withFileTypes: true }).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
@@ -128,13 +107,7 @@ function checkDocuments(documentsDir, pslPath) {
     }
 
     const html = readFileSync(fixturePath, "utf-8");
-    const { totalExtracted, perRuleCounts } = extractDocumentItems(html, validation.document);
-    if (totalExtracted < 1) {
-      errors.push(
-        `SITE-02: ${docLabel}: selectors extracted 0 items from documents/fixtures/${fixtureName}`,
-      );
-      continue;
-    }
+    const perRuleCounts = extractRuleItemCounts(html, validation.document);
     for (let i = 0; i < perRuleCounts.length; i += 1) {
       if (perRuleCounts[i] < 1) {
         errors.push(
@@ -160,8 +133,8 @@ function checkDocuments(documentsDir, pslPath) {
 }
 
 try {
-  const { documentsDir, pslPath } = parseArgs(process.argv.slice(2));
-  const { errors, checked } = checkDocuments(documentsDir, pslPath);
+  const { documentsDir } = parseArgs(process.argv.slice(2));
+  const { errors, checked } = checkDocuments(documentsDir);
   if (errors.length > 0) {
     for (const err of errors) {
       process.stderr.write(`${err}\n`);

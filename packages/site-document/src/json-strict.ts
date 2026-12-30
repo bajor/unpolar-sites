@@ -22,20 +22,14 @@ export type StrictJsonResult =
 
 const MAX_NESTING_DEPTH = 16;
 
+const HEX4_RE = /^[0-9A-Fa-f]{4}$/;
+
 function joinFieldPath(parentPath: string, key: string): string {
   return parentPath === "" ? key : `${parentPath}.${key}`;
 }
 
 function isDigit(code: number): boolean {
   return code >= 0x30 && code <= 0x39;
-}
-
-function isHexDigit(code: number): boolean {
-  return (
-    (code >= 0x30 && code <= 0x39) ||
-    (code >= 0x41 && code <= 0x46) ||
-    (code >= 0x61 && code <= 0x66)
-  );
 }
 
 class StrictJsonParser {
@@ -79,9 +73,6 @@ class StrictJsonParser {
       };
     }
     this.skipWhitespace();
-    if (this.pos >= this.input.length) {
-      return { ok: false, error: { kind: "syntax", message: "Unexpected end of JSON input" } };
-    }
     const ch = this.input[this.pos];
     if (ch === "{") return this.parseObject(path, depth + 1);
     if (ch === "[") return this.parseArray(path, depth + 1);
@@ -210,9 +201,6 @@ class StrictJsonParser {
     | { readonly ok: true; readonly value: string }
     | { readonly ok: false; readonly error: StrictJsonError } {
     this.pos += 1;
-    if (this.pos >= this.input.length) {
-      return { ok: false, error: { kind: "syntax", message: "Unterminated JSON escape" } };
-    }
     const ch = this.input[this.pos];
     this.pos += 1;
     switch (ch) {
@@ -233,15 +221,10 @@ class StrictJsonParser {
       case "t":
         return { ok: true, value: "\t" };
       case "u": {
-        if (this.pos + 4 > this.input.length) {
-          return { ok: false, error: { kind: "syntax", message: "Truncated \\u escape" } };
-        }
-        for (let i = 0; i < 4; i += 1) {
-          if (!isHexDigit(this.input.charCodeAt(this.pos + i))) {
-            return { ok: false, error: { kind: "syntax", message: "Invalid hex digit in \\u" } };
-          }
-        }
         const hex = this.input.slice(this.pos, this.pos + 4);
+        if (!HEX4_RE.test(hex)) {
+          return { ok: false, error: { kind: "syntax", message: "Invalid \\u escape" } };
+        }
         this.pos += 4;
         return { ok: true, value: String.fromCharCode(Number.parseInt(hex, 16)) };
       }
@@ -269,9 +252,6 @@ class StrictJsonParser {
   private parseNumber(): StrictJsonResult {
     const start = this.pos;
     if (this.input[this.pos] === "-") this.pos += 1;
-    if (this.pos >= this.input.length) {
-      return { ok: false, error: { kind: "syntax", message: "Invalid JSON number" } };
-    }
     if (this.input[this.pos] === "0") {
       this.pos += 1;
     } else if (isDigit(this.input.charCodeAt(this.pos))) {

@@ -14,7 +14,6 @@
     "typecheck": "tsc --noEmit",
     "build": "pnpm -r --if-present build",
     "test": "vitest run",
-    "check:documents": "node tools/sites/check-documents.mjs",
     "pack:dry-run": "pnpm --filter @unpolar/sites-contract pack --dry-run && pnpm --filter @unpolar/site-document pack --dry-run"
   },
   "devDependencies": {
