@@ -29,12 +29,18 @@ write_pre_push_wrapper() {
 set -eu
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
+STDIN_TMP="$(mktemp "${TMPDIR:-/tmp}/unpolar-hook-stdin.XXXXXX")"
+trap 'rm -f "$STDIN_TMP"' EXIT
+if [ ! -t 0 ]; then
+  cat > "$STDIN_TMP"
+fi
+
 if [ -x "$REPO_ROOT/.githooks/pre-push" ]; then
-  UNPOLAR_HOOK_NO_CHAIN=1 "$REPO_ROOT/.githooks/pre-push" "$@" </dev/null
+  UNPOLAR_HOOK_NO_CHAIN=1 "$REPO_ROOT/.githooks/pre-push" "$@" <"$STDIN_TMP"
 fi
 
 if [ -z "${ENTIRE_CHAINING_PRE_PUSH:-}" ] && [ $# -ge 1 ] && command -v entire >/dev/null 2>&1; then
-  entire hooks git pre-push "$1"
+  entire hooks git pre-push "$1" <"$STDIN_TMP"
 fi
 EOF
   chmod +x "$target_path"

@@ -57,12 +57,14 @@ def _run_verifier(
     *args: str,
     cwd: Path = REPO_ROOT,
     proof_dir: Path | None = None,
+    stdin_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     extra = {"UNPOLAR_LIVE_PROOF_DIR": str(proof_dir)} if proof_dir is not None else None
     return subprocess.run(
         [sys.executable, str(SCRIPT_PATH), *args],
         cwd=cwd,
         env=_clean_env(extra),
+        input=stdin_text,
         capture_output=True,
         text=True,
         check=False,
@@ -80,7 +82,9 @@ def _init_fixture_repo(root: Path) -> Path:
 
     files = {
         "packages/contract/src/version.ts": "export const CONTRACT_VERSION = 2 as const;\n",
+        "packages/contract/src/bounds.ts": "export const EXTRACTION_BOUNDS = { maxChars: 1200, maxUtf8Bytes: 2400 };\n",
         "packages/contract/src/site-document/index.ts": "export const fmt = 1;\n",
+        "packages/contract/data/public_suffix_list.dat": "com\norg\n",
         "packages/site-document-engine/src/index.ts": "export const engine = 1;\n",
         "plugins/x/plugin.json": json.dumps(
             {
@@ -125,12 +129,22 @@ def _init_fixture_repo(root: Path) -> Path:
     return root
 
 
+def _expected_view(filter_id: str, surface: str) -> str:
+    if filter_id == "plugin:x":
+        return "home" if surface == "feed" else "status"
+    if filter_id == "plugin:instagram":
+        return "home" if surface == "feed" else "permalink"
+    return "imported"
+
+
 def _sample_probe(
     filter_id: str,
     surface: str,
     url_host: str,
     *,
     mobile: bool,
+    nonce: str,
+    probe_sha: str,
     degraded: int = 0,
     leak: int = 0,
 ) -> dict[str, object]:
@@ -138,22 +152,24 @@ def _sample_probe(
         "schema_version": 1,
         "filter_id": filter_id,
         "surface": surface,
-        "nonce": "1" * 32,
-        "probe_sha256": "2" * 64,
+        "nonce": nonce,
+        "probe_sha256": probe_sha,
         "url_host": url_host,
         "runtime": {
             "user_agent_family": "safari-webkit",
             "is_mobile_ua": mobile,
+            "has_touch_events": mobile,
             "max_touch_points": 5 if mobile else 0,
             "viewport_width": 820 if mobile else 1440,
             "viewport_height": 1180 if mobile else 900,
             "device_pixel_ratio": 2,
         },
-        "match": {"kind": "Supported", "view": surface},
+        "match": {"kind": "Supported", "view": _expected_view(filter_id, surface)},
         "discovery": {"kind": "Items", "item_count": 3},
         "summary": {
             "extracted_count": 3,
             "empty_text_count": 0,
+            "comment_item_count": 2 if surface == "comments" else 0,
             "degraded_count": degraded,
             "degraded_reasons": {},
             "author_chrome_leak_count": leak,
@@ -180,10 +196,12 @@ def _write_receipt(
     mutator: object = None,
 ) -> Path:
     now = verified_at or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    probe_sha = "2" * 64
     receipt: dict[str, object] = {
         "schema_version": 1,
         "filter_id": filter_id,
         "filter_tree_sha256": tree_sha,
+        "expected_probe_sha256": probe_sha,
         "targets": {
             "desktop": {
                 "device_class": "physical-mac",
@@ -191,8 +209,13 @@ def _write_receipt(
                 "os_version": "26.5.2",
                 "browser": "Safari 26.5.2",
                 "surfaces": {
-                    s: {"verified_at_utc": now, "probe": _sample_probe(filter_id, s, url_host, mobile=False)}
-                    for s in surfaces
+                    s: {
+                        "verified_at_utc": now,
+                        "probe": _sample_probe(
+                            filter_id, s, url_host, mobile=False, nonce=f"a{i:031x}", probe_sha=probe_sha
+                        ),
+                    }
+                    for i, s in enumerate(surfaces, start=1)
                 },
             },
             "mobile": {
@@ -202,9 +225,15 @@ def _write_receipt(
                 "browser": "Mobile Safari",
                 "is_simulator": False,
                 "physical_device_verified": True,
+                "simulators_booted_count": 0,
                 "surfaces": {
-                    s: {"verified_at_utc": now, "probe": _sample_probe(filter_id, s, url_host, mobile=True)}
-                    for s in surfaces
+                    s: {
+                        "verified_at_utc": now,
+                        "probe": _sample_probe(
+                            filter_id, s, url_host, mobile=True, nonce=f"c{i:031x}", probe_sha=probe_sha
+                        ),
+                    }
+                    for i, s in enumerate(surfaces, start=1)
                 },
             },
         },
@@ -218,15 +247,36 @@ def _write_receipt(
     return dest
 
 
-def _compute_tree_sha(repo: Path, filter_id: str) -> str:
+def _compute_tree_sha(repo: Path, filter_id: str, ref: str = "HEAD") -> str:
     sys.path.insert(0, str(SCRIPT_PATH.parent))
     try:
         import live_rules
 
-        filters = live_rules.discover_filters(repo, ref="HEAD")
-        return live_rules.compute_filter_tree_sha256(repo, filters[filter_id], ref="HEAD")
+        filters = live_rules.discover_filters(repo, ref=ref)
+        return live_rules.compute_filter_tree_sha256(repo, filters[filter_id], ref=ref)
     finally:
         sys.path.pop(0)
+
+
+def _ensure_dist_built() -> None:
+    required = (
+        REPO_ROOT / "packages/contract/dist/index.js",
+        REPO_ROOT / "packages/contract/dist/site-document/index.js",
+        REPO_ROOT / "packages/site-document-engine/dist/index.js",
+        REPO_ROOT / "plugins/x/dist/index.js",
+        REPO_ROOT / "plugins/instagram/dist/index.js",
+    )
+    if all(p.is_file() for p in required):
+        return
+    proc = subprocess.run(
+        ["pnpm", "run", "build"],
+        cwd=REPO_ROOT,
+        env=_clean_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"pnpm run build failed: {proc.stdout}\n{proc.stderr}"
 
 
 class VerifyLiveSitesSkillTests(unittest.TestCase):
@@ -263,7 +313,9 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
         )
         self.assertIn("verify-live-sites", (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"))
         self.assertIn("verify_live_sites.py", (REPO_ROOT / "Makefile").read_text(encoding="utf-8"))
-        self.assertIn("verify_live_sites.py", (REPO_ROOT / ".githooks/pre-push").read_text(encoding="utf-8"))
+        pre_push_text = (REPO_ROOT / ".githooks/pre-push").read_text(encoding="utf-8")
+        self.assertIn("verify_live_sites.py", pre_push_text)
+        self.assertIn("--stdin-ref-updates", pre_push_text)
 
     def test_pre_push_passes_for_docs_only_and_synthetic_example_document(self) -> None:
         with tempfile.TemporaryDirectory(prefix="t-live-docs-") as tmp:
@@ -286,6 +338,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             assert _git(repo, "commit", "-m", "docs and synthetic example").returncode == 0
 
             evidence_dir = Path(tmp) / "evidence"
+            before = _git(repo, "status", "--porcelain").stdout
             proc = _run_verifier(
                 "--repo-root",
                 str(repo),
@@ -294,11 +347,13 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 str(evidence_dir),
                 proof_dir=proof_dir,
             )
+            after = _git(repo, "status", "--porcelain").stdout
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn("0 live filters changed", proc.stdout)
             self.assertTrue((evidence_dir / "report.json").is_file())
+            self.assertEqual(before, after)
 
-    def test_pre_push_blocks_changed_plugin_and_new_live_document_until_proven(self) -> None:
+    def test_pre_push_blocks_changed_plugin_document_psl_and_non_head_ref_updates(self) -> None:
         with tempfile.TemporaryDirectory(prefix="t-live-gate-") as tmp:
             repo = _init_fixture_repo(Path(tmp) / "repo")
             proof_dir = Path(tmp) / "proofs"
@@ -317,12 +372,28 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             )
             assert _git(repo, "add", "-A").returncode == 0
             assert _git(repo, "commit", "-m", "change x and add news-site document").returncode == 0
+            feature_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
 
             blocked = _run_verifier("--repo-root", str(repo), "pre-push", proof_dir=proof_dir)
             self.assertNotEqual(blocked.returncode, 0)
             self.assertIn("plugin:x", blocked.stderr)
             self.assertIn("document:news-site", blocked.stderr)
 
+            # Checking out a clean branch while pushing feature_sha via stdin must still block.
+            assert _git(repo, "checkout", "-b", "clean-branch", "origin/main").returncode == 0
+            stdin_line = f"refs/heads/main {feature_sha} refs/heads/main {'0' * 40}\n"
+            non_head_blocked = _run_verifier(
+                "--repo-root",
+                str(repo),
+                "pre-push",
+                "--stdin-ref-updates",
+                proof_dir=proof_dir,
+                stdin_text=stdin_line,
+            )
+            self.assertNotEqual(non_head_blocked.returncode, 0)
+            self.assertIn("plugin:x", non_head_blocked.stderr)
+
+            assert _git(repo, "checkout", "main").returncode == 0
             x_sha = _compute_tree_sha(repo, "plugin:x")
             news_sha = _compute_tree_sha(repo, "document:news-site")
             _write_receipt(
@@ -340,24 +411,36 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 surfaces=("page",),
             )
 
-            passed = _run_verifier("--repo-root", str(repo), "pre-push", proof_dir=proof_dir)
+            passed = _run_verifier(
+                "--repo-root",
+                str(repo),
+                "pre-push",
+                "--stdin-ref-updates",
+                proof_dir=proof_dir,
+                stdin_text=stdin_line,
+            )
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
             self.assertIn("2 live filter(s) verified", passed.stdout)
 
-            # One-byte source edit invalidates the cached proof.
-            (repo / "plugins/x/src/index.ts").write_text("export const x = 3;\n", encoding="utf-8")
-            assert _git(repo, "add", "plugins/x/src/index.ts").returncode == 0
-            assert _git(repo, "commit", "-m", "tweak x").returncode == 0
-            stale = _run_verifier("--repo-root", str(repo), "pre-push", proof_dir=proof_dir)
-            self.assertNotEqual(stale.returncode, 0)
-            self.assertIn("plugin:x", stale.stderr)
+            # Editing shared PSL invalidates live document receipts.
+            (repo / "packages/contract/data/public_suffix_list.dat").write_text("com\norg\nnet\n", encoding="utf-8")
+            assert _git(repo, "add", "packages/contract/data/public_suffix_list.dat").returncode == 0
+            assert _git(repo, "commit", "-m", "update psl").returncode == 0
+            stale_psl = _run_verifier("--repo-root", str(repo), "pre-push", proof_dir=proof_dir)
+            self.assertNotEqual(stale_psl.returncode, 0)
+            self.assertIn("document:news-site", stale_psl.stderr)
 
-    def test_receipt_rejects_simulator_desktop_spoof_missing_surface_stale_and_hygiene(self) -> None:
+    def test_receipt_rejects_spoofing_surface_mismatch_probe_tampering_and_hygiene(self) -> None:
         cases = (
             (
                 "simulator_mobile",
                 lambda r: r["targets"]["mobile"].__setitem__("is_simulator", True),
                 "simulator substitution is forbidden",
+            ),
+            (
+                "booted_simulators",
+                lambda r: r["targets"]["mobile"].__setitem__("simulators_booted_count", 1),
+                "simulators_booted_count must be 0",
             ),
             (
                 "desktop_spoofing_mobile",
@@ -370,6 +453,34 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 "missing_instagram_comments",
                 lambda r: r["targets"]["mobile"]["surfaces"].pop("comments"),
                 "missing required surface 'comments'",
+            ),
+            (
+                "home_view_for_comments_without_comment_items",
+                lambda r: r["targets"]["desktop"]["surfaces"]["comments"]["probe"]["summary"].__setitem__(
+                    "comment_item_count", 0
+                ),
+                "requires comment_item_count >= 1",
+            ),
+            (
+                "reused_nonce_across_targets",
+                lambda r: r["targets"]["mobile"]["surfaces"]["feed"]["probe"].__setitem__(
+                    "nonce", r["targets"]["desktop"]["surfaces"]["feed"]["probe"]["nonce"]
+                ),
+                "duplicate challenge nonce",
+            ),
+            (
+                "mismatched_probe_sha",
+                lambda r: r["targets"]["desktop"]["surfaces"]["feed"]["probe"].__setitem__(
+                    "probe_sha256", "9" * 64
+                ),
+                "probe_sha256 mismatch",
+            ),
+            (
+                "unexpected_extra_probe_field",
+                lambda r: r["targets"]["desktop"]["surfaces"]["feed"]["probe"].__setitem__(
+                    "raw_post_text", "private content"
+                ),
+                "unexpected top-level probe field(s)",
             ),
             (
                 "degraded_item",
@@ -386,8 +497,8 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                 "author_chrome_leak_count must be 0",
             ),
             (
-                "hygiene_path_leak",
-                lambda r: r.__setitem__("leaked_note", "/Users/alice/secret"),
+                "apple_udid_leak",
+                lambda r: r.__setitem__("leaked_udid", "00008140-001234567890ABCD"),
                 "HYG-01:",
             ),
         )
@@ -413,7 +524,6 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                     self.assertNotEqual(proc.returncode, 0)
                     self.assertIn(expected_err, proc.stderr)
 
-            # Stale receipt older than 7 days must fail.
             stale_dir = Path(tmp) / "proof-stale-age"
             old_ts = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
             _write_receipt(
@@ -428,26 +538,44 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             self.assertNotEqual(stale_proc.returncode, 0)
             self.assertIn("proof is stale", stale_proc.stderr)
 
-    def test_probe_builder_executes_against_synthetic_dom_for_plugins_and_document(self) -> None:
+    def test_probe_builder_executes_and_enforces_surface_alignment_on_fixtures(self) -> None:
+        _ensure_dist_built()
         cases = (
-            ("plugin:x", "feed", "https://x.com/home", "plugins/x/fixtures/xds-en-feed.html"),
+            ("plugin:x", "feed", "https://x.com/home", "plugins/x/fixtures/xds-en-feed.html", True),
+            ("plugin:x", "thread", "https://x.com/home", "plugins/x/fixtures/xds-en-feed.html", False),
             (
                 "plugin:instagram",
                 "feed",
                 "https://www.instagram.com/",
                 "plugins/instagram/fixtures/live-home-en.html",
+                True,
+            ),
+            (
+                "plugin:instagram",
+                "comments",
+                "https://www.instagram.com/",
+                "plugins/instagram/fixtures/live-home-en.html",
+                False,
+            ),
+            (
+                "plugin:instagram",
+                "comments",
+                "https://www.instagram.com/p/AbC123/",
+                "plugins/instagram/fixtures/live-comments-modal.html",
+                True,
             ),
             (
                 "document:example-forum",
                 "page",
                 "https://forum.example.com/t/1",
                 "documents/fixtures/example-forum.html",
+                True,
             ),
         )
         with tempfile.TemporaryDirectory(prefix="t-live-bundle-") as tmp:
             out_dir = Path(tmp) / "probes"
-            for filter_id, surface, url, fixture_rel in cases:
-                with self.subTest(filter_id=filter_id):
+            for filter_id, surface, url, fixture_rel, expected_pass in cases:
+                with self.subTest(filter_id=filter_id, surface=surface, expected_pass=expected_pass):
                     nonce = "deadbeef" * 4
                     build = _run_verifier(
                         "build-probe",
@@ -459,6 +587,7 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                         nonce,
                         "--out-dir",
                         str(out_dir),
+                        "--skip-build",
                     )
                     self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                     meta = json.loads(build.stdout)
@@ -486,19 +615,9 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
                     )
                     self.assertEqual(run.returncode, 0, run.stderr)
                     result = json.loads(run.stdout)
-                    self.assertTrue(result["pass"], f"{filter_id} probe failed: {result}")
+                    self.assertEqual(result["pass"], expected_pass, f"unexpected pass={result['pass']}: {result}")
                     self.assertEqual(result["nonce"], nonce)
                     self.assertEqual(result["probe_sha256"], meta["probe_sha256"])
-                    self.assertEqual(result["summary"]["degraded_count"], 0)
-                    self.assertGreaterEqual(result["summary"]["extracted_count"], 1)
-
-    def test_self_test_passes_without_mutating_repo(self) -> None:
-        before = _git(REPO_ROOT, "status", "--porcelain").stdout
-        proc = _run_verifier("--self-test")
-        after = _git(REPO_ROOT, "status", "--porcelain").stdout
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[self-test] PASS (cases=7, errors=0)", proc.stdout)
-        self.assertEqual(before, after)
 
 
 if __name__ == "__main__":

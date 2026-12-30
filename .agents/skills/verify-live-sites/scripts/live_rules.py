@@ -25,7 +25,9 @@ SCRUBBED_GIT_ENV_VARS: tuple[str, ...] = (
 
 RECEIPT_SCHEMA_VERSION = 1
 DEFAULT_MAX_PROOF_AGE_DAYS = 7
+MAX_CHALLENGE_AGE_MINUTES = 60
 MAX_FUTURE_SKEW_SECONDS = 300
+ZERO_GIT_SHA = "0" * 40
 
 PLUGIN_REQUIRED_SURFACES: dict[str, tuple[str, ...]] = {
     "plugin:x": ("feed", "thread"),
@@ -35,13 +37,63 @@ PLUGIN_REQUIRED_SURFACES: dict[str, tuple[str, ...]] = {
 SYNTHETIC_DOMAINS = frozenset({"example.com", "example.org", "example.net"})
 SYNTHETIC_DOMAIN_SUFFIXES = (".example", ".invalid", ".localhost", ".test")
 
+SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+NONCE_HEX_RE = re.compile(r"^[0-9a-f]{32}$")
 PHYSICAL_MOBILE_PRODUCT_RE = re.compile(r"^(?:iPad|iPhone)\d+,\d+$")
 HYGIENE_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("machine-local path", re.compile(r"(?:/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/|C:\\Users\\)")),
     ("auth bearer token", re.compile(r"\bBearer\s+[A-Za-z0-9._-]{16,}")),
     ("session cookie", re.compile(r"\b(?:auth_token|ct0|sessionid|csrftoken)=[A-Za-z0-9._-]{8,}")),
-    ("device identifier UUID", re.compile(r"\b[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\b")),
+    ("device identifier UUID", re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")),
+    ("Apple hardware UDID", re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b")),
 )
+
+PROBE_TOP_KEYS = frozenset(
+    {
+        "schema_version",
+        "filter_id",
+        "surface",
+        "nonce",
+        "probe_sha256",
+        "url_host",
+        "runtime",
+        "match",
+        "discovery",
+        "summary",
+        "pass",
+        "failures",
+    }
+)
+PROBE_RUNTIME_KEYS = frozenset(
+    {
+        "user_agent_family",
+        "is_mobile_ua",
+        "has_touch_events",
+        "max_touch_points",
+        "viewport_width",
+        "viewport_height",
+        "device_pixel_ratio",
+    }
+)
+PROBE_MATCH_KEYS = frozenset({"kind", "view"})
+PROBE_DISCOVERY_KEYS = frozenset({"kind", "item_count"})
+PROBE_SUMMARY_KEYS = frozenset(
+    {
+        "extracted_count",
+        "empty_text_count",
+        "comment_item_count",
+        "degraded_count",
+        "degraded_reasons",
+        "author_chrome_leak_count",
+        "author_chrome_leak_signals",
+        "anchors_degraded_count",
+        "revision_unstable_count",
+        "bounds_exceeded_count",
+        "canonical_identity_count",
+        "ephemeral_identity_count",
+    }
+)
+SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 
 @dataclass(frozen=True)
@@ -144,6 +196,22 @@ def resolve_base_ref(repo_root: Path, explicit_base: str | None) -> tuple[str | 
     if run_cmd(["git", "rev-parse", "--verify", "HEAD^{commit}"], repo_root).returncode == 0:
         return "HEAD", None
     return None, "LIVE-01: repository has no commits to compare against"
+
+
+def parse_pre_push_ref_updates(stdin_text: str) -> list[tuple[str, str]]:
+    """Parse git pre-push stdin lines into outgoing (local_ref, local_sha) pairs, skipping deletions."""
+    outgoing: list[tuple[str, str]] = []
+    seen_shas: set[str] = set()
+    for raw_line in stdin_text.splitlines():
+        parts = raw_line.strip().split()
+        if len(parts) < 4:
+            continue
+        local_ref, local_sha = parts[0], parts[1]
+        if local_sha == ZERO_GIT_SHA or local_sha in seen_shas:
+            continue
+        seen_shas.add(local_sha)
+        outgoing.append((local_ref, local_sha))
+    return outgoing
 
 
 def _read_tree_blob(repo_root: Path, ref: str | None, rel_path: str) -> bytes | None:
@@ -253,7 +321,8 @@ def discover_filters(repo_root: Path, ref: str | None = "HEAD") -> dict[str, Fil
                 source_prefixes=(
                     rel,
                     "packages/site-document-engine/src/",
-                    "packages/contract/src/site-document/",
+                    "packages/contract/src/",
+                    "packages/contract/data/public_suffix_list.dat",
                 ),
             )
     return filters
@@ -334,6 +403,28 @@ def detect_changed_filters(
     return required, skipped_notes, None
 
 
+def detect_booted_simulators(repo_root: Path) -> tuple[list[str], str | None]:
+    """Return names of any currently booted iOS/iPadOS simulators via xcrun simctl."""
+    proc = run_cmd(["xcrun", "simctl", "list", "devices", "booted", "--json"], repo_root, timeout=15)
+    if proc.returncode != 0:
+        return [], None
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return [], None
+    devices_map = payload.get("devices", {})
+    if not isinstance(devices_map, dict):
+        return [], None
+    booted: list[str] = []
+    for runtime_devices in devices_map.values():
+        if not isinstance(runtime_devices, list):
+            continue
+        for dev in runtime_devices:
+            if isinstance(dev, dict) and dev.get("state") == "Booted":
+                booted.append(str(dev.get("name", "Simulator")))
+    return sorted(booted), None
+
+
 def detect_physical_mobile_devices(repo_root: Path) -> tuple[list[PhysicalMobileDevice], str | None]:
     """Query xcrun devicectl for paired physical iPad/iPhone hardware (never simulators)."""
     with tempfile.TemporaryDirectory(prefix="unpolar-devicectl-") as tmp:
@@ -387,7 +478,7 @@ def detect_physical_mobile_devices(repo_root: Path) -> tuple[list[PhysicalMobile
 
 
 def scan_hygiene_leaks(payload: Any) -> list[str]:
-    """Ensure receipt/probe JSON contains zero machine paths, tokens, cookies, or device UUIDs."""
+    """Ensure receipt/probe JSON contains zero machine paths, tokens, cookies, or device IDs."""
     raw = json.dumps(payload, sort_keys=True)
     errors: list[str] = []
     for label, pattern in HYGIENE_LEAK_PATTERNS:
@@ -396,8 +487,128 @@ def scan_hygiene_leaks(payload: Any) -> list[str]:
     return errors
 
 
+def _validate_count_map(raw: Any, label: str) -> tuple[dict[str, int], list[str]]:
+    if not isinstance(raw, dict):
+        return {}, [f"LIVE-01: {label} must be an object"]
+    clean: dict[str, int] = {}
+    errors: list[str] = []
+    for k, v in raw.items():
+        if not isinstance(k, str) or not SAFE_TOKEN_RE.match(k):
+            errors.append(f"LIVE-01: {label} contains invalid key '{k}'")
+            continue
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            errors.append(f"LIVE-01: {label}.{k} must be a non-negative integer")
+            continue
+        clean[k] = v
+    return clean, errors
+
+
+def sanitize_probe_result(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
+    """Enforce an allowlisted schema on imported probe JSON and return a sanitized projection."""
+    if not isinstance(raw, dict):
+        return None, ["LIVE-01: probe payload must be a JSON object"]
+    errors: list[str] = []
+    extra_top = sorted(set(raw.keys()) - PROBE_TOP_KEYS)
+    if extra_top:
+        errors.append(f"LIVE-01: unexpected top-level probe field(s): {', '.join(extra_top)}")
+
+    runtime = raw.get("runtime")
+    match = raw.get("match")
+    discovery = raw.get("discovery")
+    summary = raw.get("summary")
+    for name, obj, allowed in (
+        ("runtime", runtime, PROBE_RUNTIME_KEYS),
+        ("match", match, PROBE_MATCH_KEYS),
+        ("discovery", discovery, PROBE_DISCOVERY_KEYS),
+        ("summary", summary, PROBE_SUMMARY_KEYS),
+    ):
+        if not isinstance(obj, dict):
+            errors.append(f"LIVE-01: probe.{name} must be an object")
+            continue
+        extra = sorted(set(obj.keys()) - allowed)
+        if extra:
+            errors.append(f"LIVE-01: unexpected field(s) in probe.{name}: {', '.join(extra)}")
+
+    failures_raw = raw.get("failures")
+    if not isinstance(failures_raw, list) or any(not isinstance(x, str) or len(x) > 160 for x in failures_raw):
+        errors.append("LIVE-01: probe.failures must be a list of short strings")
+
+    if errors or not isinstance(runtime, dict) or not isinstance(match, dict) or not isinstance(discovery, dict) or not isinstance(summary, dict):
+        return None, errors
+
+    degraded_reasons, dr_errs = _validate_count_map(summary.get("degraded_reasons"), "summary.degraded_reasons")
+    leak_signals, ls_errs = _validate_count_map(summary.get("author_chrome_leak_signals"), "summary.author_chrome_leak_signals")
+    errors.extend(dr_errs)
+    errors.extend(ls_errs)
+    if errors:
+        return None, errors
+
+    projected: dict[str, Any] = {
+        "schema_version": raw.get("schema_version"),
+        "filter_id": raw.get("filter_id"),
+        "surface": raw.get("surface"),
+        "nonce": raw.get("nonce"),
+        "probe_sha256": raw.get("probe_sha256"),
+        "url_host": raw.get("url_host"),
+        "runtime": {
+            "user_agent_family": runtime.get("user_agent_family"),
+            "is_mobile_ua": bool(runtime.get("is_mobile_ua")),
+            "has_touch_events": bool(runtime.get("has_touch_events", runtime.get("max_touch_points", 0) > 0)),
+            "max_touch_points": runtime.get("max_touch_points"),
+            "viewport_width": runtime.get("viewport_width"),
+            "viewport_height": runtime.get("viewport_height"),
+            "device_pixel_ratio": runtime.get("device_pixel_ratio"),
+        },
+        "match": {"kind": match.get("kind"), "view": match.get("view")},
+        "discovery": {"kind": discovery.get("kind"), "item_count": discovery.get("item_count")},
+        "summary": {
+            "extracted_count": summary.get("extracted_count"),
+            "empty_text_count": summary.get("empty_text_count"),
+            "comment_item_count": summary.get("comment_item_count", 0),
+            "degraded_count": summary.get("degraded_count"),
+            "degraded_reasons": degraded_reasons,
+            "author_chrome_leak_count": summary.get("author_chrome_leak_count"),
+            "author_chrome_leak_signals": leak_signals,
+            "anchors_degraded_count": summary.get("anchors_degraded_count"),
+            "revision_unstable_count": summary.get("revision_unstable_count"),
+            "bounds_exceeded_count": summary.get("bounds_exceeded_count"),
+            "canonical_identity_count": summary.get("canonical_identity_count"),
+            "ephemeral_identity_count": summary.get("ephemeral_identity_count"),
+        },
+        "pass": raw.get("pass"),
+        "failures": list(failures_raw),
+    }
+    return projected, []
+
+
 def _allowed_hosts_for_filter(desc: FilterDescriptor) -> set[str]:
     return {_extract_host(pat) for pat in desc.matches if _extract_host(pat)}
+
+
+def _validate_surface_alignment(
+    filter_id: str,
+    surface: str,
+    match_view: Any,
+    comment_item_count: Any,
+) -> str | None:
+    if filter_id == "plugin:x":
+        if surface == "feed" and match_view != "home":
+            return f"LIVE-01: X surface 'feed' requires match.view='home' (got '{match_view}')"
+        if surface == "thread" and match_view != "status":
+            return f"LIVE-01: X surface 'thread' requires match.view='status' (got '{match_view}')"
+    elif filter_id == "plugin:instagram":
+        if surface == "feed" and match_view != "home":
+            return f"LIVE-01: Instagram surface 'feed' requires match.view='home' (got '{match_view}')"
+        if surface == "permalink" and match_view != "permalink":
+            return f"LIVE-01: Instagram surface 'permalink' requires match.view='permalink' (got '{match_view}')"
+        if surface == "comments":
+            if match_view not in {"permalink", "home"}:
+                return f"LIVE-01: Instagram surface 'comments' requires match.view in ('permalink','home') (got '{match_view}')"
+            if not isinstance(comment_item_count, int) or comment_item_count < 1:
+                return f"LIVE-01: Instagram surface 'comments' requires comment_item_count >= 1 (got {comment_item_count})"
+    elif filter_id.startswith("document:") and match_view != "imported":
+        return f"LIVE-01: document filter requires match.view='imported' (got '{match_view}')"
+    return None
 
 
 def validate_probe_result(
@@ -410,52 +621,64 @@ def validate_probe_result(
     require_mobile_runtime: bool = False,
 ) -> list[str]:
     """Validate one sanitized live probe result against all LIVE-01 / SITE-01 / BUDGET-04 invariants."""
-    errors = scan_hygiene_leaks(result)
-    if result.get("schema_version") != 1:
+    projected, schema_errs = sanitize_probe_result(result)
+    errors = [*scan_hygiene_leaks(result), *schema_errs]
+    if projected is None:
+        return errors
+
+    if projected.get("schema_version") != 1:
         errors.append("LIVE-01: probe schema_version must be 1")
-    if result.get("filter_id") != desc.filter_id:
-        errors.append(f"LIVE-01: probe filter_id '{result.get('filter_id')}' != expected '{desc.filter_id}'")
-    if result.get("surface") != expected_surface:
-        errors.append(f"LIVE-01: probe surface '{result.get('surface')}' != expected '{expected_surface}'")
-    if expected_probe_sha256 and result.get("probe_sha256") != expected_probe_sha256:
+    if projected.get("filter_id") != desc.filter_id:
+        errors.append(f"LIVE-01: probe filter_id '{projected.get('filter_id')}' != expected '{desc.filter_id}'")
+    if projected.get("surface") != expected_surface:
+        errors.append(f"LIVE-01: probe surface '{projected.get('surface')}' != expected '{expected_surface}'")
+
+    probe_sha = projected.get("probe_sha256")
+    if not isinstance(probe_sha, str) or not SHA256_HEX_RE.match(probe_sha):
+        errors.append("LIVE-01: probe_sha256 must be a valid 64-char lowercase hex SHA-256")
+    elif expected_probe_sha256 and probe_sha != expected_probe_sha256:
         errors.append("LIVE-01: probe_sha256 mismatch (stale or forged probe output)")
-    if expected_nonce is not None and result.get("nonce") != expected_nonce:
+
+    nonce = projected.get("nonce")
+    if not isinstance(nonce, str) or not NONCE_HEX_RE.match(nonce):
+        errors.append("LIVE-01: probe nonce must be a valid 32-char lowercase hex challenge")
+    elif expected_nonce is not None and nonce != expected_nonce:
         errors.append("LIVE-01: challenge nonce mismatch (output did not originate from current probe run)")
 
-    url_host = str(result.get("url_host", "")).lower()
+    url_host = str(projected.get("url_host", "")).lower()
     allowed_hosts = _allowed_hosts_for_filter(desc)
     if allowed_hosts and url_host not in allowed_hosts:
         errors.append(f"LIVE-01: probe url_host '{url_host}' is not in declared matches {sorted(allowed_hosts)}")
 
-    runtime = result.get("runtime")
-    if not isinstance(runtime, dict):
-        errors.append("LIVE-01: probe missing runtime object")
-    else:
-        if runtime.get("user_agent_family") != "safari-webkit":
+    runtime = projected["runtime"]
+    if runtime.get("user_agent_family") != "safari-webkit":
+        errors.append(f"LIVE-01: expected Safari WebKit runtime, got '{runtime.get('user_agent_family')}'")
+    if require_mobile_runtime:
+        is_mob = bool(runtime.get("is_mobile_ua"))
+        touch_pts = runtime.get("max_touch_points", 0)
+        if not is_mob and not (isinstance(touch_pts, int) and touch_pts > 0):
             errors.append(
-                f"LIVE-01: expected Safari WebKit runtime, got '{runtime.get('user_agent_family')}'"
+                "LIVE-01: mobile probe runtime shows neither mobile UA nor touch capability (possible desktop substitution)"
             )
-        if require_mobile_runtime:
-            is_mob = bool(runtime.get("is_mobile_ua"))
-            touch_pts = runtime.get("max_touch_points", 0)
-            if not is_mob and not (isinstance(touch_pts, int) and touch_pts > 0):
-                errors.append(
-                    "LIVE-01: mobile probe runtime shows neither mobile UA nor touch capability (possible desktop substitution)"
-                )
 
-    match = result.get("match")
-    if not isinstance(match, dict) or match.get("kind") != "Supported":
+    match = projected["match"]
+    if match.get("kind") != "Supported":
         errors.append(f"LIVE-01: matchesPage must return Supported (got {match})")
 
-    discovery = result.get("discovery")
-    item_count = discovery.get("item_count", 0) if isinstance(discovery, dict) else 0
-    if not isinstance(discovery, dict) or discovery.get("kind") != "Items" or not isinstance(item_count, int) or item_count < 1:
+    discovery = projected["discovery"]
+    item_count = discovery.get("item_count", 0)
+    if discovery.get("kind") != "Items" or isinstance(item_count, bool) or not isinstance(item_count, int) or item_count < 1:
         errors.append(f"LIVE-01: discoverItems must return Items with item_count >= 1 (got {discovery})")
 
-    summary = result.get("summary")
-    if not isinstance(summary, dict):
-        errors.append("LIVE-01: probe missing summary object")
-        return errors
+    summary = projected["summary"]
+    align_err = _validate_surface_alignment(
+        desc.filter_id,
+        expected_surface,
+        match.get("view"),
+        summary.get("comment_item_count", 0),
+    )
+    if align_err is not None:
+        errors.append(align_err)
 
     for zero_field in (
         "degraded_count",
@@ -465,22 +688,23 @@ def validate_probe_result(
         "bounds_exceeded_count",
     ):
         val = summary.get(zero_field)
-        if not isinstance(val, int) or val != 0:
+        if isinstance(val, bool) or not isinstance(val, int) or val != 0:
             errors.append(f"LIVE-01: {zero_field} must be 0 (got {val})")
 
     extracted = summary.get("extracted_count", 0)
     empty_text = summary.get("empty_text_count", 0)
-    if not isinstance(extracted, int) or not isinstance(empty_text, int):
+    if isinstance(extracted, bool) or not isinstance(extracted, int) or isinstance(empty_text, bool) or not isinstance(empty_text, int):
         errors.append("LIVE-01: extracted_count and empty_text_count must be integers")
     elif extracted < 1 and not (desc.filter_id == "plugin:instagram" and empty_text >= 1):
         errors.append(f"LIVE-01: extracted_count must be >= 1 (got {extracted})")
 
-    if result.get("pass") is not True:
-        errors.append(f"LIVE-01: probe reported pass={result.get('pass')}, failures={result.get('failures')}")
+    if projected.get("pass") is not True:
+        errors.append(f"LIVE-01: probe reported pass={projected.get('pass')}, failures={projected.get('failures')}")
     return errors
 
 
-def _parse_iso_utc(raw: Any) -> dt.datetime | None:
+def parse_iso_utc(raw: Any) -> dt.datetime | None:
+    """Parse an ISO-8601 UTC timestamp string."""
     if not isinstance(raw, str) or not raw:
         return None
     normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
@@ -498,6 +722,8 @@ def _validate_target_block(
     block: Any,
     *,
     desc: FilterDescriptor,
+    expected_probe_sha: str | None,
+    seen_nonces: set[str],
     now_utc: dt.datetime,
     max_age_days: int,
 ) -> list[str]:
@@ -517,6 +743,8 @@ def _validate_target_block(
             errors.append(f"{prefix}: mobile product_type '{product}' is not a valid physical iPad/iPhone model")
         if block.get("physical_device_verified") is not True:
             errors.append(f"{prefix}: physical_device_verified must be true")
+        if block.get("simulators_booted_count") != 0:
+            errors.append(f"{prefix}: simulators_booted_count must be 0 during physical mobile verification")
 
     surfaces = block.get("surfaces")
     if not isinstance(surfaces, dict):
@@ -527,7 +755,7 @@ def _validate_target_block(
         if not isinstance(entry, dict):
             errors.append(f"{prefix}: missing required surface '{req_surface}'")
             continue
-        ts = _parse_iso_utc(entry.get("verified_at_utc"))
+        ts = parse_iso_utc(entry.get("verified_at_utc"))
         if ts is None:
             errors.append(f"{prefix}/{req_surface}: invalid or missing verified_at_utc")
         else:
@@ -542,11 +770,17 @@ def _validate_target_block(
         if not isinstance(probe_res, dict):
             errors.append(f"{prefix}/{req_surface}: missing probe result")
             continue
+        nonce_val = probe_res.get("nonce")
+        if isinstance(nonce_val, str) and nonce_val:
+            if nonce_val in seen_nonces:
+                errors.append(f"{prefix}/{req_surface}: duplicate challenge nonce reused across surfaces/targets")
+            seen_nonces.add(nonce_val)
         errors.extend(
             validate_probe_result(
                 probe_res,
                 desc=desc,
                 expected_surface=req_surface,
+                expected_probe_sha256=expected_probe_sha,
                 require_mobile_runtime=(target_name == "mobile"),
             )
         )
@@ -558,6 +792,7 @@ def validate_receipt(
     *,
     desc: FilterDescriptor,
     expected_tree_sha: str,
+    expected_probe_sha256: str | None = None,
     now_utc: dt.datetime | None = None,
     max_age_days: int = DEFAULT_MAX_PROOF_AGE_DAYS,
 ) -> list[str]:
@@ -573,13 +808,41 @@ def validate_receipt(
             f"LIVE-01 ({desc.filter_id}): receipt filter_tree_sha256 is stale "
             f"(expected {expected_tree_sha[:12]}, got {str(receipt.get('filter_tree_sha256', ''))[:12]})"
         )
+    receipt_probe_sha = receipt.get("expected_probe_sha256")
+    if not isinstance(receipt_probe_sha, str) or not SHA256_HEX_RE.match(receipt_probe_sha):
+        errors.append(f"LIVE-01 ({desc.filter_id}): receipt missing valid expected_probe_sha256")
+        effective_probe_sha = expected_probe_sha256
+    else:
+        if expected_probe_sha256 and receipt_probe_sha != expected_probe_sha256:
+            errors.append(
+                f"LIVE-01 ({desc.filter_id}): receipt expected_probe_sha256 does not match compiled bundle"
+            )
+        effective_probe_sha = expected_probe_sha256 or receipt_probe_sha
+
     targets = receipt.get("targets")
     if not isinstance(targets, dict):
         return [*errors, f"LIVE-01 ({desc.filter_id}): receipt missing targets object"]
+    seen_nonces: set[str] = set()
     errors.extend(
-        _validate_target_block("desktop", targets.get("desktop"), desc=desc, now_utc=now, max_age_days=max_age_days)
+        _validate_target_block(
+            "desktop",
+            targets.get("desktop"),
+            desc=desc,
+            expected_probe_sha=effective_probe_sha,
+            seen_nonces=seen_nonces,
+            now_utc=now,
+            max_age_days=max_age_days,
+        )
     )
     errors.extend(
-        _validate_target_block("mobile", targets.get("mobile"), desc=desc, now_utc=now, max_age_days=max_age_days)
+        _validate_target_block(
+            "mobile",
+            targets.get("mobile"),
+            desc=desc,
+            expected_probe_sha=effective_probe_sha,
+            seen_nonces=seen_nonces,
+            now_utc=now,
+            max_age_days=max_age_days,
+        )
     )
     return errors

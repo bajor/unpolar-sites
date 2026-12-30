@@ -111,27 +111,42 @@ written to `--evidence-dir` (default in `.githooks/pre-push`:
 
 Proof standards (all enforced fail-closed):
 
-- Exact tree binding: `filter_tree_sha256` matches the committed `HEAD` files
-  for the filter; any 1-byte source or manifest edit invalidates prior proofs.
-- Exact bundle & run binding: `probe_sha256` matches the compiled probe bundle
-  and `nonce` matches the single-use challenge created by `run-desktop` or
-  `prepare-mobile`.
-- Physical hardware only: `is_simulator == false` on both targets, physical
-  `iPad*`/`iPhone*` verified via `xcrun devicectl`, and mobile WebKit/touch
+- Exact tree & build binding: `run-desktop` and `prepare-mobile` refuse dirty
+  uncommitted filter edits on `HEAD` and run a fresh `pnpm run build` before
+  bundling so `filter_tree_sha256` and `expected_probe_sha256` prove the exact
+  compiled commit tree.
+- Exact run & surface binding: `probe_sha256` must match across every surface
+  and against the compiled bundle at push time, every surface run uses a unique
+  32-hex challenge `nonce` (mobile challenges expire after 60 minutes and bind
+  `verified_at_utc` to challenge creation), and observed `match.view` (plus
+  `comment_item_count >= 1` for Instagram `comments`) must match the requested
+  surface.
+- Physical hardware only: `is_simulator == false` on both targets, zero booted
+  iOS/iPadOS simulators (`xcrun simctl list devices booted`) during
+  `prepare-mobile`/`record-mobile`, physical `iPad*`/`iPhone*` verified via
+  `xcrun devicectl` matching the challenge device, and mobile WebKit/touch
   runtime signal confirmed.
+- Outgoing ref coverage: `.githooks/pre-push` and `tools/install-hooks.sh`
+  preserve Git's ref-update stdin and validate every outgoing non-deletion ref
+  tip, not only `HEAD`.
 - Behavioral pass criteria per surface:
-  - `match.kind == "Supported"` on a declared host from `matches`
+  - `match.kind == "Supported"` on a declared host from `matches` with the
+    expected `match.view` for that surface
   - `discovery.kind == "Items"` with `item_count >= 1`
   - `degraded_count == 0`
-  - `author_chrome_leak_count == 0` (`SITE-01`)
+  - `author_chrome_leak_count == 0` (`SITE-01`, checked on X, Instagram, and
+    generic author/byline metadata for new plugins and declarative documents)
   - `anchors_degraded_count == 0`
   - `revision_unstable_count == 0`
-  - `bounds_exceeded_count == 0` (`BUDGET-04`: `1200` chars / `2400` UTF-8 bytes)
+  - `bounds_exceeded_count == 0` (`BUDGET-04`: independently measured `1200`
+    Unicode code points / `2400` UTF-8 bytes)
   - `extracted_count >= 1` (or `empty_text_count >= 1` for valid captionless
     Instagram posts per `ADR-0064`)
-- Strict `HYG-01` hygiene: receipts contain zero post text, zero handles, zero
-  cookies/tokens, zero device UDIDs, zero screenshots, and zero local paths.
-  Never commit receipts or real captured DOM into git.
+- Strict `HYG-01` hygiene: imported probe JSON is validated against a strict
+  allowlisted schema (unknown fields rejected) and projected before persistence;
+  receipts contain zero post text, zero handles, zero cookies/tokens, zero
+  device UUIDs/Apple UDIDs, zero screenshots, and zero local paths. Never commit
+  receipts or real captured DOM into git.
 
 ## Cleanup
 
