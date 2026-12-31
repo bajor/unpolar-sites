@@ -385,27 +385,26 @@ def cmd_run_desktop(repo_root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def _mobile_device_priority(device: Any) -> tuple[int, str]:
-    """Order paired physical mobile devices per ADR-0099: iPhone Air first, iPad Air M3 fallback."""
-    product = str(getattr(device, "product_type", "") or "")
-    device_class = str(getattr(device, "device_class", "") or "")
-    if product == "iPhone18,4":
-        return (0, product)
-    if device_class == "physical-iphone":
-        return (1, product)
-    if product == "iPad15,3":
-        return (2, product)
-    return (3, product)
-
-
-def _select_mobile_device(devices: list[Any], preferred_class: str | None) -> Any | None:
-    if not devices:
+def _select_mobile_device(
+    devices: list[R.PhysicalMobileDevice],
+    preferred_class: str | None,
+    *,
+    preferred_product_type: str | None = None,
+) -> R.PhysicalMobileDevice | None:
+    eligible = [d for d in devices if d.tunnel_state != "unavailable"]
+    if not eligible:
         return None
-    ordered = sorted(devices, key=_mobile_device_priority)
+    ordered = sorted(eligible, key=R.mobile_device_sort_key)
     if preferred_class == "ipad":
-        return next((d for d in ordered if d.device_class == "physical-ipad"), None)
-    if preferred_class == "iphone":
-        return next((d for d in ordered if d.device_class == "physical-iphone"), None)
+        ordered = [d for d in ordered if d.device_class == "physical-ipad"]
+    elif preferred_class == "iphone":
+        ordered = [d for d in ordered if d.device_class == "physical-iphone"]
+    if not ordered:
+        return None
+    if preferred_product_type:
+        matched = next((d for d in ordered if d.product_type == preferred_product_type), None)
+        if matched is not None:
+            return matched
     return ordered[0]
 
 
@@ -536,11 +535,6 @@ def cmd_record_mobile(repo_root: Path, args: argparse.Namespace) -> int:
     if dev_err is not None:
         print(f"LIVE-01 (mobile): {dev_err}", file=sys.stderr)
         return 1
-    device = _select_mobile_device(devices, args.device_class)
-    if device is None:
-        print("LIVE-01 (mobile): no paired physical iPad/iPhone detected via xcrun devicectl", file=sys.stderr)
-        return 1
-
     tree_sha = R.compute_filter_tree_sha256(repo_root, desc, ref=ref)
     proof_root = R.default_proof_root()
     challenge_file = R.challenge_path_for(proof_root, desc.filter_id, args.surface)
@@ -553,6 +547,14 @@ def cmd_record_mobile(repo_root: Path, args: argparse.Namespace) -> int:
     challenge = json.loads(challenge_file.read_text(encoding="utf-8"))
     if challenge.get("filter_tree_sha256") != tree_sha:
         print("LIVE-01 (mobile): filter changed since prepare-mobile; re-run prepare-mobile", file=sys.stderr)
+        return 1
+    device = _select_mobile_device(
+        devices,
+        args.device_class,
+        preferred_product_type=str(challenge.get("product_type") or "") or None,
+    )
+    if device is None:
+        print("LIVE-01 (mobile): no paired physical iPad/iPhone detected via xcrun devicectl", file=sys.stderr)
         return 1
     if challenge.get("product_type") != device.product_type:
         print(

@@ -878,12 +878,28 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             "iPhone17,1", "physical-iphone", "27.2.1", "paired", "enabled", "connected"
         )
 
-        # Even when iPad appears first in devicectl output, iPhone Air wins by default.
+        # Even when iPad appears first in devicectl output, ready iPhone Air wins by default.
         self.assertEqual(mod._select_mobile_device([ipad, other_iphone, iphone], None), iphone)
-        # When iPhone Air is absent, fall back to iPad Air M3 (or explicit override).
-        self.assertEqual(mod._select_mobile_device([ipad], None), ipad)
+        # Strict ADR-0099 order: iPad Air M3 beats a non-floor iPhone when iPhone Air is absent.
+        self.assertEqual(mod._select_mobile_device([other_iphone, ipad], None), ipad)
+        # Readiness fallback: disconnected or non-developer-mode iPhone Air falls back to ready iPad Air M3.
+        disconnected_iphone = live_rules.PhysicalMobileDevice(
+            "iPhone18,4", "physical-iphone", "27.2.1", "paired", "enabled", "disconnected"
+        )
+        unavailable_iphone = live_rules.PhysicalMobileDevice(
+            "iPhone18,4", "physical-iphone", "27.2.1", "paired", "enabled", "unavailable"
+        )
+        no_dev_iphone = live_rules.PhysicalMobileDevice(
+            "iPhone18,4", "physical-iphone", "27.2.1", "paired", "disabled", "connected"
+        )
+        self.assertEqual(mod._select_mobile_device([disconnected_iphone, ipad], None), ipad)
+        self.assertEqual(mod._select_mobile_device([unavailable_iphone, ipad], None), ipad)
+        self.assertEqual(mod._select_mobile_device([no_dev_iphone, ipad], None), ipad)
+        self.assertIsNone(mod._select_mobile_device([unavailable_iphone], None))
+        # Explicit class override and challenge device matching still work.
         self.assertEqual(mod._select_mobile_device([iphone, ipad], "ipad"), ipad)
         self.assertEqual(mod._select_mobile_device([iphone, ipad], "iphone"), iphone)
+        self.assertEqual(mod._select_mobile_device([iphone, ipad], None, preferred_product_type="iPad15,3"), ipad)
 
 
 if __name__ == "__main__":
