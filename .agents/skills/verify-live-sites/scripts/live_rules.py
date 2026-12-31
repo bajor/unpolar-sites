@@ -461,19 +461,10 @@ def detect_booted_simulators(repo_root: Path) -> tuple[list[str], str | None]:
     return parse_simctl_booted_payload(payload)
 
 
-def mobile_device_sort_key(device: PhysicalMobileDevice) -> tuple[int, int, str]:
-    """Order paired physical mobile devices by readiness then ADR-0099 floor priority (iPhone Air -> iPad Air M3)."""
-    dev_ok = device.developer_mode == "enabled"
-    tunnel = device.tunnel_state
-    if dev_ok and tunnel == "connected":
-        readiness = 0
-    elif dev_ok and tunnel != "unavailable":
-        readiness = 1
-    elif tunnel != "unavailable":
-        readiness = 2
-    else:
-        readiness = 3
-
+def mobile_device_sort_key(device: PhysicalMobileDevice) -> tuple[int, int, int, str]:
+    """Order paired physical mobile devices per ADR-0099: eligible & Developer Mode enabled, then iPhone Air -> iPad Air M3."""
+    unavailable = 1 if device.tunnel_state == "unavailable" else 0
+    dev_rank = 0 if device.developer_mode == "enabled" else 1
     if device.product_type == "iPhone18,4":
         model_rank = 0
     elif device.product_type == "iPad15,3":
@@ -482,7 +473,7 @@ def mobile_device_sort_key(device: PhysicalMobileDevice) -> tuple[int, int, str]
         model_rank = 2
     else:
         model_rank = 3
-    return (readiness, model_rank, device.product_type)
+    return (unavailable, dev_rank, model_rank, device.product_type)
 
 
 def detect_physical_mobile_devices(repo_root: Path) -> tuple[list[PhysicalMobileDevice], str | None]:
