@@ -882,17 +882,23 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
         self.assertEqual(mod._select_mobile_device([ipad, other_iphone, iphone], None), iphone)
         # Strict ADR-0099 order: iPad Air M3 beats a non-floor iPhone when iPhone Air is absent.
         self.assertEqual(mod._select_mobile_device([other_iphone, ipad], None), ipad)
-        # Readiness fallback: disconnected or non-developer-mode iPhone Air falls back to ready iPad Air M3.
+        # Idle wireless tunnelState='disconnected' is normal for CoreDevice and must NOT demote floor priority.
         disconnected_iphone = live_rules.PhysicalMobileDevice(
             "iPhone18,4", "physical-iphone", "27.2.1", "paired", "enabled", "disconnected"
         )
+        disconnected_ipad = live_rules.PhysicalMobileDevice(
+            "iPad15,3", "physical-ipad", "27.2.1", "paired", "enabled", "disconnected"
+        )
+        self.assertEqual(mod._select_mobile_device([disconnected_iphone, ipad], None), disconnected_iphone)
+        self.assertEqual(mod._select_mobile_device([disconnected_iphone, other_iphone], None), disconnected_iphone)
+        self.assertEqual(mod._select_mobile_device([disconnected_ipad, other_iphone], None), disconnected_ipad)
+        # Unavailable or non-Developer-Mode iPhone Air falls back to ready iPad Air M3.
         unavailable_iphone = live_rules.PhysicalMobileDevice(
             "iPhone18,4", "physical-iphone", "27.2.1", "paired", "enabled", "unavailable"
         )
         no_dev_iphone = live_rules.PhysicalMobileDevice(
             "iPhone18,4", "physical-iphone", "27.2.1", "paired", "disabled", "connected"
         )
-        self.assertEqual(mod._select_mobile_device([disconnected_iphone, ipad], None), ipad)
         self.assertEqual(mod._select_mobile_device([unavailable_iphone, ipad], None), ipad)
         self.assertEqual(mod._select_mobile_device([no_dev_iphone, ipad], None), ipad)
         self.assertIsNone(mod._select_mobile_device([unavailable_iphone], None))
