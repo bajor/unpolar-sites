@@ -461,6 +461,30 @@ def detect_booted_simulators(repo_root: Path) -> tuple[list[str], str | None]:
     return parse_simctl_booted_payload(payload)
 
 
+def mobile_device_sort_key(device: PhysicalMobileDevice) -> tuple[int, int, str]:
+    """Order paired physical mobile devices by readiness then ADR-0099 floor priority (iPhone Air -> iPad Air M3)."""
+    dev_ok = device.developer_mode == "enabled"
+    tunnel = device.tunnel_state
+    if dev_ok and tunnel == "connected":
+        readiness = 0
+    elif dev_ok and tunnel != "unavailable":
+        readiness = 1
+    elif tunnel != "unavailable":
+        readiness = 2
+    else:
+        readiness = 3
+
+    if device.product_type == "iPhone18,4":
+        model_rank = 0
+    elif device.product_type == "iPad15,3":
+        model_rank = 1
+    elif device.device_class == "physical-iphone":
+        model_rank = 2
+    else:
+        model_rank = 3
+    return (readiness, model_rank, device.product_type)
+
+
 def detect_physical_mobile_devices(repo_root: Path) -> tuple[list[PhysicalMobileDevice], str | None]:
     """Query xcrun devicectl for paired physical iPad/iPhone hardware (never simulators)."""
     with tempfile.TemporaryDirectory(prefix="unpolar-devicectl-") as tmp:
@@ -509,7 +533,7 @@ def detect_physical_mobile_devices(repo_root: Path) -> tuple[list[PhysicalMobile
                 tunnel_state=str(conn.get("tunnelState", "unknown")),
             )
         )
-    devices.sort(key=lambda d: (0 if d.device_class == "physical-ipad" else 1, d.product_type))
+    devices.sort(key=mobile_device_sort_key)
     return devices, None
 
 
