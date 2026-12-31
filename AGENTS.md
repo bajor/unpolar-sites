@@ -142,6 +142,22 @@ in R1.
 | `make check-all` | Full suite plus `verify-sites-contract`, `verify-performance-sync --branch-safe`, and `check-live-sites` |
 | `make check-arch-diagram` | Advisory `DIAG-01` architecture diagram render and freshness check (`036b`) |
 | `make skills-sync REF=<commit>` | Sync vendored generic skills from `github.com/bajor/skills` (`skills.lock.json`) |
+| `make offload-fast` | Offload `make check-fast` from macOS to `linux-opt-host` over Rex (`$UNPOLAR_LINUX_HOST`, `ADR-0100`) |
+| `make offload-check` | Offload full `make check` from macOS to `linux-opt-host` over Rex (`$UNPOLAR_LINUX_HOST`, `ADR-0100`) |
+| `make offload-cmd CMD='...'` | Offload an arbitrary Linux-testable command to `linux-opt-host` over Rex (`ADR-0100`) |
+
+## Mac-free Rust and Rex Linux offload (`ADR-0100`)
+
+This repository's workspace checks (`pnpm`, TypeScript, ESLint, Vitest,
+`fast-check`, Python contract/document checks) are 100% Linux-testable and
+auto-offload from macOS (`floor-mac`) to `linux-opt-host` over Rex whenever
+`UNPOLAR_LINUX_HOST` is set (`make check-fast`, `make check`,
+`make offload-fast`, `make offload-check`, `tools/rex-offload`; set
+`UNPOLAR_LOCAL_ONLY=1` only as an offline override). Physical Safari live-site
+verification (`make check-live-sites`, `LIVE-01`) stays on `floor-mac` and runs
+`tools/rex-offload --mac-preflight` first (enforcing zero local Rust on macOS
+and auto-pruning `> 12h` stale caches/artifacts when free disk space is
+`< 15 GiB`, failing closed `< 5 GiB`).
 
 <!-- entire-agent:begin -->
 Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.

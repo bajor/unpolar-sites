@@ -6,11 +6,15 @@ BASE_SHA ?=
 REF ?=
 SKILLS_SOURCE ?=
 AFFECTED_FILTER ?=
+_IS_DARWIN := $(filter Darwin,$(shell uname -s))
+_SHOULD_OFFLOAD := $(if $(and $(_IS_DARWIN),$(strip $(UNPOLAR_LINUX_HOST)),$(if $(filter 1,$(UNPOLAR_LOCAL_ONLY)),,yes),$(if $(filter 1,$(STAGED)),,yes)),1,0)
 
-.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast check-contract-version check-type check-documents check-test check-pack check check-live-sites check-all release-publish test
+export UNPOLAR_OFFLOAD_CMD = $(value CMD)
+
+.PHONY: help bootstrap install-hooks skills-sync check-skills gen-arch-diagram check-arch-diagram check-fast-portable check-hygiene check-format check-lint check-fast-staged check-fast-local check-fast check-contract-version check-type check-documents check-test check-pack check-local check check-live-sites check-all release-publish test mac-preflight offload-check-host offload-fast offload-check offload-cmd
 
 help:
-	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-documents, check-test, check-pack, check, check-live-sites, check-all, release-publish"
+	@echo "Targets: bootstrap, install-hooks, skills-sync REF=<commit>, check-skills, gen-arch-diagram, check-arch-diagram, check-fast, check-fast-portable, check-hygiene, check-format, check-lint, check-contract-version, check-type, check-documents, check-test, check-pack, check, check-live-sites, check-all, release-publish, offload-check-host, offload-fast, offload-check, offload-cmd"
 
 bootstrap: install-hooks
 	@$(PNPM) install --frozen-lockfile
@@ -73,7 +77,14 @@ check-fast-staged:
 	@$(MAKE) check-format
 	@$(MAKE) check-lint
 
-check-fast: check-fast-portable check-hygiene check-format check-lint
+check-fast-local: check-fast-portable check-hygiene check-format check-lint
+
+check-fast:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(PYTHON) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-fast-local BASE_SHA="$(BASE_SHA)"'
+else
+	@$(MAKE) check-fast-local
+endif
 
 check-type:
 	@if [ -n "$(AFFECTED_FILTER)" ]; then \
@@ -102,12 +113,19 @@ check-contract-version:
 check-pack:
 	@$(PNPM) run pack:dry-run
 
-check: check-fast check-contract-version check-type check-documents check-test check-pack
+check-local: check-fast-local check-contract-version check-type check-documents check-test check-pack
+
+check:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(PYTHON) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-local BASE_SHA="$(BASE_SHA)" AFFECTED_FILTER="$(AFFECTED_FILTER)"'
+else
+	@$(MAKE) check-local
+endif
 
 release-publish:
 	@$(PYTHON) tools/sites release-publish --publish --out-dir build/release
 
-check-live-sites:
+check-live-sites: mac-preflight
 	@$(PYTHON) .agents/skills/verify-live-sites/scripts/verify_live_sites.py pre-push \
 		--evidence-dir /tmp/verify-live-sites-proof
 
@@ -119,3 +137,18 @@ check-all: check
 	@$(MAKE) check-live-sites
 
 test: check
+
+mac-preflight:
+	@$(PYTHON) tools/rex-offload --mac-preflight
+
+offload-check-host:
+	@$(PYTHON) tools/rex-offload --check
+
+offload-fast:
+	@$(PYTHON) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-fast-local'
+
+offload-check:
+	@$(PYTHON) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-local'
+
+offload-cmd:
+	@$(PYTHON) tools/rex-offload --cmd-env UNPOLAR_OFFLOAD_CMD
