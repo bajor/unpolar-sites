@@ -385,14 +385,28 @@ def cmd_run_desktop(repo_root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _mobile_device_priority(device: Any) -> tuple[int, str]:
+    """Order paired physical mobile devices per ADR-0099: iPhone Air first, iPad Air M3 fallback."""
+    product = str(getattr(device, "product_type", "") or "")
+    device_class = str(getattr(device, "device_class", "") or "")
+    if product == "iPhone18,4":
+        return (0, product)
+    if device_class == "physical-iphone":
+        return (1, product)
+    if product == "iPad15,3":
+        return (2, product)
+    return (3, product)
+
+
 def _select_mobile_device(devices: list[Any], preferred_class: str | None) -> Any | None:
     if not devices:
         return None
+    ordered = sorted(devices, key=_mobile_device_priority)
     if preferred_class == "ipad":
-        return next((d for d in devices if d.device_class == "physical-ipad"), None)
+        return next((d for d in ordered if d.device_class == "physical-ipad"), None)
     if preferred_class == "iphone":
-        return next((d for d in devices if d.device_class == "physical-iphone"), None)
-    return devices[0]
+        return next((d for d in ordered if d.device_class == "physical-iphone"), None)
+    return ordered[0]
 
 
 def cmd_prepare_mobile(repo_root: Path, args: argparse.Namespace) -> int:

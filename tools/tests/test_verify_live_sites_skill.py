@@ -857,6 +857,34 @@ class VerifyLiveSitesSkillTests(unittest.TestCase):
             self.assertFalse(ws_res["pass"], f"normalized whitespace byline leak must fail: {ws_res}")
             self.assertGreaterEqual(ws_res["summary"]["author_chrome_leak_count"], 1)
 
+    def test_select_mobile_device_prefers_iphone_air_before_ipad_air_m3(self) -> None:
+        """@ADR-0099: Default physical mobile selection picks iPhone Air (iPhone18,4) before iPad Air M3 (iPad15,3)."""
+        import importlib.util
+
+        scripts_dir = str(SCRIPT_PATH.parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        spec = importlib.util.spec_from_file_location("verify_live_sites_mod", SCRIPT_PATH)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        live_rules = mod.R
+
+        ipad = live_rules.PhysicalMobileDevice("iPad15,3", "physical-ipad", "27.2.1", "paired", "enabled", "connected")
+        iphone = live_rules.PhysicalMobileDevice(
+            "iPhone18,4", "physical-iphone", "27.2.1", "paired", "enabled", "connected"
+        )
+        other_iphone = live_rules.PhysicalMobileDevice(
+            "iPhone17,1", "physical-iphone", "27.2.1", "paired", "enabled", "connected"
+        )
+
+        # Even when iPad appears first in devicectl output, iPhone Air wins by default.
+        self.assertEqual(mod._select_mobile_device([ipad, other_iphone, iphone], None), iphone)
+        # When iPhone Air is absent, fall back to iPad Air M3 (or explicit override).
+        self.assertEqual(mod._select_mobile_device([ipad], None), ipad)
+        self.assertEqual(mod._select_mobile_device([iphone, ipad], "ipad"), ipad)
+        self.assertEqual(mod._select_mobile_device([iphone, ipad], "iphone"), iphone)
+
 
 if __name__ == "__main__":
     unittest.main()

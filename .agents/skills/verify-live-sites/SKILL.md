@@ -16,8 +16,10 @@ Every added or modified filter (`plugins/<site>/src/**`,
 or `packages/site-document-engine/src/**`) must be proven on **both**:
 
 1. **Physical Desktop (Web):** local macOS Desktop Safari (`physical-mac`).
-2. **Physical Mobile:** paired physical iPad or iPhone running Mobile Safari
-   (`physical-ipad` / `physical-iphone` verified via `xcrun devicectl list devices`;
+2. **Physical Mobile:** one paired physical mobile device running Mobile Safari
+   — preferring `iPhone Air` (`iPhone18,4`) first and falling back to
+   `iPad Air M3` (`iPad15,3`) when `iPhone Air` is unavailable (`ADR-0099`,
+   `physical-iphone` / `physical-ipad` verified via `xcrun devicectl list devices`;
    simulators are never accepted).
 
 ## Launch

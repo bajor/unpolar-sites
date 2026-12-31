@@ -3,8 +3,9 @@
 ## Sub-features
 
 - Live hardware verification via `xcrun devicectl list devices --json-output`,
-  requiring `reality == "physical"`, `pairingState == "paired"`, and a physical
-  `iPad*` or `iPhone*` product type.
+  requiring `reality == "physical"`, `pairingState == "paired"`, and selecting
+  one physical mobile device in priority order (`iPhone Air` `iPhone18,4`
+  first, falling back to `iPad Air M3` `iPad15,3` per `ADR-0099`).
 - Single-use challenge nonce (`prepare-mobile`) paired with an auto-copying
   one-line Mobile Safari Web Inspector bundle and strict validation
   (`record-mobile`).
